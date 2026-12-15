@@ -36,7 +36,7 @@ workflows:
         script: |
           xcodebuild -version
           ls App.xcodeproj App.xcodeproj/xcshareddata/xcschemes || true
-          xcodebuild -project App.xcodeproj -scheme App -archivePath $HOME/diag.xcarchive archive DEVELOPMENT_TEAM=RHP3UJYLUX CODE_SIGN_STYLE=Manual 2>&1 | grep -E 'error|FAILED' | head -30 || true
+          xcodebuild -project App.xcodeproj -scheme App -archivePath $HOME/diag.xcarchive archive DEVELOPMENT_TEAM=RHP3UJYLUX CODE_SIGN_STYLE=Manual 2>&1 | grep -E ' error: |ARCHIVE FAILED|Signing for|requires' | head -20 || true
           xcode-project build-ipa --project App.xcodeproj --scheme App
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa
