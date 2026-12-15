@@ -1,0 +1,44 @@
+workflows:
+  ios-testflight:
+    name: Market Pulse iOS (TestFlight)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      # Must match the name you give your App Store Connect API key in Codemagic
+      app_store_connect: MarketPulseKey
+    environment:
+      node: 20
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.marketpulsation.app
+    scripts:
+      - name: Switch bundle ID to com.marketpulsation.app
+        working_directory: market-pulse-app
+        script: |
+          sed -i '' 's/com.marketpulse.app/com.marketpulsation.app/g' capacitor.config.json ios/App/App/capacitor.config.json ios/App/App.xcodeproj/project.pbxproj
+          grep -n "com.marketpulsation.app" capacitor.config.json ios/App/App.xcodeproj/project.pbxproj
+      - name: Install dependencies and sync web app into iOS project
+        working_directory: market-pulse-app
+        script: |
+          npm install
+          npm run sync
+      - name: Set up code signing
+        working_directory: market-pulse-app/ios/App
+        script: |
+          xcode-project use-profiles
+      - name: Set build number
+        working_directory: market-pulse-app/ios/App
+        script: |
+          sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" App.xcodeproj/project.pbxproj
+          grep CURRENT_PROJECT_VERSION App.xcodeproj/project.pbxproj
+      - name: Build IPA
+        working_directory: market-pulse-app/ios/App
+        script: |
+          xcode-project build-ipa --project App.xcodeproj --scheme App
+    artifacts:
+      - market-pulse-app/ios/App/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
