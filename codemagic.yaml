@@ -7,7 +7,7 @@ workflows:
       # Must match the name you give your App Store Connect API key in Codemagic
       app_store_connect: MarketPulseKey
     environment:
-      node: 20
+      node: 22
       xcode: latest
     scripts:
       - name: Switch bundle ID to com.marketpulsation.app
