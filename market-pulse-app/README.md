@@ -9,7 +9,7 @@ npm run sync      # rebuilds Tailwind CSS and copies www/ into the iOS project
 npm run open      # opens Xcode
 ```
 In Xcode: select the **App** target > Signing & Capabilities > pick your Team,
-change the Bundle Identifier (currently `com.marketpulse.app`; also update
+change the Bundle Identifier (currently `com.marketpulsation.app`; also update
 `appId` in capacitor.config.json), add a 1024x1024 icon to Assets > AppIcon,
 then run on a simulator or your iPhone. Product > Archive to upload to App Store Connect.
 
