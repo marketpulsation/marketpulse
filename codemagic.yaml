@@ -9,9 +9,6 @@ workflows:
     environment:
       node: 20
       xcode: latest
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.marketpulsation.app
     scripts:
       - name: Switch bundle ID to com.marketpulsation.app
         working_directory: market-pulse-app
