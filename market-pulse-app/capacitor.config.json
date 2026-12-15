@@ -1,0 +1,14 @@
+{
+  "appId": "com.marketpulse.app",
+  "appName": "Market Pulse",
+  "webDir": "www",
+  "backgroundColor": "#090d16",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#090d16"
+  },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": true, "backgroundColor": "#090d16" },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#090d16" }
+  }
+}
