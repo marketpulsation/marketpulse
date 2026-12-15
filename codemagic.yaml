@@ -26,6 +26,8 @@ workflows:
       - name: Set up code signing
         working_directory: market-pulse-app/ios/App
         script: |
+          openssl genrsa -out $HOME/signkey 2048
+          app-store-connect fetch-signing-files com.marketpulsation.app --type IOS_APP_STORE --create --certificate-key @file:$HOME/signkey
           xcode-project use-profiles
       - name: Set build number
         working_directory: market-pulse-app/ios/App
