@@ -34,6 +34,9 @@ workflows:
       - name: Build IPA
         working_directory: market-pulse-app/ios/App
         script: |
+          xcodebuild -version
+          ls App.xcodeproj App.xcodeproj/xcshareddata/xcschemes || true
+          xcodebuild -project App.xcodeproj -scheme App -showBuildSettings 2>&1 | tail -25
           xcode-project build-ipa --project App.xcodeproj --scheme App
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa
