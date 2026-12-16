@@ -103,6 +103,14 @@
         .animate-toast-out {
             animation: toastFadeOut 0.28s ease-in forwards;
         }
+
+        /* Phones: stats in one row, buttons on their own full-width row */
+        @media (max-width: 639px) {
+            #hudBar { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 6px; overflow: visible; padding-bottom: 0; }
+            #hudBar > div { min-width: 0; padding-left: 8px; padding-right: 6px; white-space: nowrap; }
+            #hudBar > div:last-child { grid-column: 1 / -1; padding: 0; flex-wrap: wrap; }
+            #hudBestStreak { font-size: 10px; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -147,7 +155,7 @@
             </div>
 
             <!-- Live Account Metrics HUD -->
-            <div class="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto justify-between sm:justify-end">
+            <div id="hudBar" class="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto justify-between sm:justify-end">
                 <!-- Equity / Bankroll -->
                 <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg px-2.5 py-1.5 min-w-[100px]">
                     <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Equity</div>
@@ -1953,7 +1961,7 @@
                 const cls = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition cursor-pointer';
                 const mk = (label, attrs) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; Object.entries(attrs || {}).forEach(([k, v]) => b.setAttribute(k, v)); strip.appendChild(b); return b; };
                 const help = {
-                    cursor: 'Hover to read candles.',
+                    cursor: 'Tap the chart to read candles.',
                     fvgbox: 'Drag a box over a gap to mark it.',
                     trend: 'Drag from point to point; the line extends right.',
                     hline: 'Click to place a price level.',
@@ -2426,7 +2434,7 @@
                 }
 
                 document.getElementById('hudStreak').textContent = this.streak;
-                document.getElementById('hudBestStreak').textContent = `(Best: ${this.bestStreak})`;
+                document.getElementById('hudBestStreak').textContent = `(${this.bestStreak})`;
                 document.getElementById('tradeCountBadge').textContent = `${totalTrades} Trade${totalTrades === 1 ? '' : 's'}`;
             }
 
@@ -2524,7 +2532,7 @@
                 ['Reading a candle', 'Each candle is one time period. The body spans the open to the close and the thin wicks show the high and low. Green means price closed above where it opened; red means it closed lower. Long wicks mean price was pushed away from a level: sellers rejected a high or buyers rejected a low.'],
                 ['Trend and structure', 'An uptrend makes higher highs and higher lows; a downtrend makes lower highs and lower lows. Beginners do best trading with the trend and waiting for structure to break before betting on a reversal.'],
                 ['Support and resistance', 'Support is a price zone where buyers have repeatedly stepped in. Resistance is where sellers have. The more times a level holds, the more traders watch it. Once broken, resistance often becomes support and the other way around. Use the Level and Trend tools to mark them.'],
-                ['Fair value gaps (FVG)', 'A fair value gap is a 3-candle imbalance: the first candle\'s high and the third candle\'s low do not overlap, leaving a zone price moved through quickly. Price often returns to revisit it, so traders watch gaps as zones of interest, not guarantees. On this chart, only open gaps are shown, as soft shaded boxes. Hover a box to see its label.'],
+                ['Fair value gaps (FVG)', 'A fair value gap is a 3-candle imbalance: the first candle\'s high and the third candle\'s low do not overlap, leaving a zone price moved through quickly. Price often returns to revisit it, so traders watch gaps as zones of interest, not guarantees. On this chart, only open gaps are shown, as soft shaded boxes. Tap a box to see its label.'],
                 ['Moving averages', 'The 9 EMA reacts quickly to price; the 21 SMA is smoother. Price above both suggests bullish bias, below both bearish. Crossovers lag behind price, so use them as context rather than exact entry signals.'],
                 ['RSI (momentum)', 'RSI runs from 0 to 100. Above 70 means price has run up hard; below 30 means it has fallen hard. In strong trends RSI can stay extreme for a long time, so overbought does not automatically mean sell.'],
                 ['Volume', 'Volume shows how many shares or contracts traded. Breakouts on rising volume are more convincing than breakouts on thin volume, and big volume at a turning point can signal a real shift.'],
@@ -2943,7 +2951,12 @@
             const draw = () => {
                 if (!S.on) return;
                 const c = S.candles;
-                if (!c.length) { g.chart.setData([], 2, {}); return; }
+                if (!c.length) {
+                    g.chart.setData([], 2, {});
+                    $('chartCurrentPrice').textContent = '--';
+                    $('chartSetupChange').textContent = '';
+                    return;
+                }
                 let view, meta = {};
                 if (S.trade) {
                     const start = Math.max(0, S.trade.absIdx - (WINDOW - 1));
