@@ -111,6 +111,45 @@
             #hudBar > div:last-child { grid-column: 1 / -1; padding: 0; flex-wrap: wrap; }
             #hudBestStreak { font-size: 10px; }
         }
+
+        /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
+        :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+        #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
+        @media (max-width: 639px) {
+            /* keep content clear of the clock and Dynamic Island */
+            body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--sat); background: #0f172a; z-index: 40; }
+            header { position: static !important; padding-top: var(--sat); }
+            header > div { padding-top: 8px !important; padding-bottom: 8px !important; gap: 8px !important; }
+            header > div > div:first-child { width: 100%; flex-wrap: nowrap !important; justify-content: space-between; }
+            header h1 { white-space: nowrap; font-size: 15px; }
+            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
+            #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
+
+            main { padding-top: 8px !important; padding-bottom: calc(var(--dockH, 130px) + 12px) !important; }
+            main > section { gap: 8px !important; }
+            #chartBar { padding: 8px 10px !important; row-gap: 8px; }
+            #chartBar > div:first-child { width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+            #chartBar > div:first-child > div:nth-child(2), #chartTimeframe { display: none; }
+            #chartTicker { white-space: nowrap; }
+            #chartDiffBadge:has(+ span:not(.hidden)) { display: none; }
+            #mpToolsBtn { display: inline-block; }
+            #mpToolsPanel.open { display: flex; flex-direction: column; gap: 8px; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 10px; }
+            #mpToolsRow { display: flex; flex-wrap: wrap; gap: 6px; }
+            #chartWrapper { flex: none; min-height: 0 !important; height: var(--chartH, 320px); }
+
+            #tradeDock { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px 12px calc(8px + var(--sab)); background: #0f172a; border-top: 1px solid #1e293b; }
+            #tradeDock .btn-long, #tradeDock .btn-short { padding-top: 13px; padding-bottom: 13px; }
+            #tradeDock .btn-long > span, #tradeDock .btn-short > span { display: none; }
+            #tradeDock #mpDockBtns > div { margin-bottom: 0; }
+            #mpDockTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+            #mpDockTop #btnSkipSetup { width: auto; white-space: nowrap; }
+            #mpDockSize { white-space: nowrap; font-size: 12px; padding: 8px 0; color: #cbd5e1; font-weight: 600; }
+            #mpDockSize u { color: #818cf8; text-underline-offset: 3px; margin-left: 6px; }
+
+            /* Result card slides up over the dock so "Next" sits under the thumb */
+            #outcomeOverlay { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 35; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(14px + var(--sab)) !important; max-height: 72vh; overflow-y: auto; }
+            #toastContainer { top: calc(var(--sat) + 8px); bottom: auto !important; left: 0; right: 0 !important; margin: 0 auto; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -218,7 +257,7 @@
         <section class="lg:col-span-8 flex flex-col gap-3">
             
             <!-- Chart Header Toolbar -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div id="chartBar" class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <!-- Ticker & Live Price Info -->
                 <div class="flex items-center gap-3">
                     <div class="flex items-center gap-2">
@@ -3183,6 +3222,103 @@
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState === 'visible' && S.on && S.ws && S.ws.readyState > 1) connect();
             });
+        })();
+
+        // ==========================================
+        // 7. PHONE LAYOUT: Long/Short pinned under the chart, tools tucked away
+        // ==========================================
+        (function () {
+            const g = window.marketPulse, $ = (id) => document.getElementById(id);
+            const strip = $('toolStrip'), bar = $('chartBar'), wrap = $('chartWrapper');
+            if (!g || !strip || !bar || !wrap) return;
+
+            const toolsBtn = document.createElement('button');
+            toolsBtn.type = 'button';
+            toolsBtn.id = 'mpToolsBtn';
+            toolsBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer bg-slate-850 text-slate-300 border-slate-700/80';
+            $('toggleHint').parentElement.appendChild(toolsBtn);
+            const panel = document.createElement('div');
+            panel.id = 'mpToolsPanel';
+            const row = document.createElement('div');
+            row.id = 'mpToolsRow';
+            panel.appendChild(row);
+            bar.after(panel);
+            const setTools = (open) => {
+                panel.classList.toggle('open', open);
+                toolsBtn.textContent = open ? 'Close tools' : 'Tools';
+                toolsBtn.setAttribute('aria-expanded', String(open));
+            };
+            toolsBtn.addEventListener('click', () => setTools(!panel.classList.contains('open')));
+            setTools(false);
+
+            const dock = document.createElement('div');
+            dock.id = 'tradeDock';
+            dock.innerHTML = '<div id="mpDockTop"><button type="button" id="mpDockSize"></button></div><div id="mpDockBtns"></div>';
+            document.body.appendChild(dock);
+            const sizeBtn = $('mpDockSize');
+            const ticket = $('sizeButtons').closest('.rounded-xl');
+            sizeBtn.addEventListener('click', () => {
+                const y = ticket.getBoundingClientRect().top + window.scrollY - 70;
+                window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+            });
+            const summary = () => {
+                const h = $('horizonLabel').textContent;
+                sizeBtn.textContent = h.startsWith('Closes') ? h : Math.round(g.allocationPct * 100) + '% \u00b7 ' + g.leverage + 'x';
+                if (!h.startsWith('Closes')) { const u = document.createElement('u'); u.textContent = 'Change'; sizeBtn.appendChild(u); }
+            };
+            const mo = new MutationObserver(summary);
+            ['allocationDollar', 'buyingPowerLabel', 'horizonLabel'].forEach(id => mo.observe($(id), { childList: true, characterData: true, subtree: true }));
+            summary();
+
+            // [element, phone parent]; each one returns to its original spot on wider screens
+            const explainBtn = [...strip.querySelectorAll('button')].find(b => b.textContent === 'Explain this chart');
+            const closeBtn = $('btnSkipSetup').nextElementSibling;
+            const moves = [
+                [$('difficultyGroup'), panel, true],
+                [$('toggleChartType'), row], [$('toggleMA'), row], [$('toggleVolume'), row],
+                [explainBtn, toolsBtn.parentElement, false, toolsBtn],
+                [strip, panel],
+                [$('btnSkipSetup'), $('mpDockTop')],
+                [$('btnPredictUp').parentElement, $('mpDockBtns')],
+                [closeBtn, dock]
+            ].filter(m => m[0]).map(([el, to, first, before]) => ({ el, to, first, before, home: document.createComment('') }));
+            moves.forEach(m => m.el.before(m.home));
+
+            const mq = window.matchMedia('(max-width: 639px)');
+            let lastH = 0;
+            const fit = () => {
+                if (!mq.matches) { lastH = 0; g.chart.resize(); g.chart.render(); return; }
+                const dockH = dock.offsetHeight;
+                const top = wrap.getBoundingClientRect().top + window.scrollY;
+                const h = Math.round(Math.max(240, window.innerHeight - dockH - top - 8));
+                document.documentElement.style.setProperty('--dockH', dockH + 'px');
+                if (h === lastH) return;
+                lastH = h;
+                document.documentElement.style.setProperty('--chartH', h + 'px');
+                g.chart.resize();
+                g.chart.render();
+            };
+            const place = () => {
+                moves.forEach(m => {
+                    if (!mq.matches) m.home.after(m.el);
+                    else if (m.first) m.to.prepend(m.el);
+                    else m.to.insertBefore(m.el, m.before || null);
+                });
+                lastH = 0;
+                fit();
+            };
+            mq.addEventListener('change', place);
+            window.addEventListener('resize', fit);
+            place();
+            [100, 400, 1200, 3000].forEach(ms => setTimeout(fit, ms));
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fit(); });
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(() => requestAnimationFrame(fit));
+                const box = { box: 'border-box' }; // padding changes too: iOS can report the notch size late
+                ro.observe(dock, box);
+                ro.observe(document.querySelector('header'), box);
+                [...wrap.parentElement.children].forEach(el => { if (el !== wrap) ro.observe(el, box); });
+            }
         })();
         };
     </script>
