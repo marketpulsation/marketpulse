@@ -122,6 +122,7 @@
         :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
         #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
         @media (max-width: 639px) {
+            #btnNextChart > span:last-child { display: none; } /* no space bar on a phone */
             /* keep content clear of the clock and Dynamic Island */
             body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--sat); background: #0f172a; z-index: 40; }
             header { position: static !important; padding-top: var(--sat); }
@@ -2436,7 +2437,11 @@
                     isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
                 }`;
 
-                title.textContent = isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position';
+                // Judge the pattern by where price went, not by whether the trade won:
+                // shorting a bullish setup that breaks down is a win, but the pattern failed.
+                const patternWorked = pattern.bias ? (pattern.bias === 'UP') === (rawMovePct > 0) : isWin;
+                title.textContent = !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
+                    : `${pattern.name} ${patternWorked ? 'Played Out' : 'Failed'}`;
 
                 const sign = pnl >= 0 ? '+' : '-';
                 pnlEl.textContent = `${sign}$${Math.abs(pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -2450,7 +2455,7 @@
                 roiEl.className = `font-semibold ${roiPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
                 const expo = this.allocationPct * this.leverage;
-                expEl.textContent = (isWin ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
+                expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
                 if (window.mpJournal) window.mpJournal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
