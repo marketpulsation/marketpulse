@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Market Pulse — Interactive Trading Simulator</title>
     <meta name="claude:search" content="A practice stock trading simulator where you buy and sell with virtual money and react to market moves. It has hints, achievements that save in your browser, and sound effects. Dark, dashboard-style look similar to a paper trading app. The chart marks fair value gaps automatically and has drawing tools: FVG box, trend line, price level, Fibonacci retracement and a measure ruler. A Trading Academy has chart-reading lessons, XP ranks plus a trade journal with notes, tags, chart snapshots and win-rate patterns. Beginners get a how-to-play guide and a plain-English explain-this-chart button. The chart speed is adjustable and a replay shows the recent candles forming one at a time. A live mode follows real crypto and stock prices with practice money.">
     <link rel="stylesheet" href="assets/tailwind.css">
@@ -111,6 +111,12 @@
             #hudBar > div:last-child { grid-column: 1 / -1; padding: 0; flex-wrap: wrap; }
             #hudBestStreak { font-size: 10px; }
         }
+
+        /* No double-tap, pinch or tap-into-a-text-box zoom: iOS could zoom in and get stuck */
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        html, body, body * { touch-action: manipulation; }
+        button, header, #chartBar, #chartWrapper, #tradeDock { -webkit-user-select: none; user-select: none; }
+        @media (pointer: coarse) { input, textarea { font-size: 16px !important; } }
 
         /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
         :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
@@ -2021,7 +2027,7 @@
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
-                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'auto' : 'none';
+                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'manipulation' : 'none';
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
@@ -3228,6 +3234,9 @@
         // 7. PHONE LAYOUT: Long/Short pinned under the chart, tools tucked away
         // ==========================================
         (function () {
+            // iOS fires gesture events for pinches, and dblclick for a double tap
+            ['gesturestart', 'gesturechange', 'dblclick'].forEach(t => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+
             const g = window.marketPulse, $ = (id) => document.getElementById(id);
             const strip = $('toolStrip'), bar = $('chartBar'), wrap = $('chartWrapper');
             if (!g || !strip || !bar || !wrap) return;
