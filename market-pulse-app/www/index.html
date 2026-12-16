@@ -423,7 +423,7 @@
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↓</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">S</kbd> Short / Down</span>
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">SPACE</kbd> Skip / Next Setup</span>
                 </div>
-                <div>Simulated or live price action</div>
+                <div>Simulated charts and live crypto prices</div>
             </div>
         </section>
 
@@ -2904,7 +2904,22 @@
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeG(); });
             let seen = false;
             try { seen = !!localStorage.getItem('marketPulseSeenGuide'); localStorage.setItem('marketPulseSeenGuide', '1'); } catch (e) {}
-            if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
+            // First-launch disclaimer (must be accepted before anything else)
+            const dm = document.createElement('div');
+            dm.id = 'mpDisclaimer';
+            dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            dm.style.zIndex = '60';
+            dm.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Before you start" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">Before you start</h3></div><div class="px-5 py-2 space-y-3 text-sm text-slate-300 leading-relaxed"><p>Market Pulse is a practice simulator that uses virtual money. It is for education and entertainment only.</p><p>Charts may be simulated or use live crypto prices, but every trade is pretend. Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p></div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I understand</button></div></div>';
+            document.body.appendChild(dm);
+            let accepted = false;
+            try { accepted = !!localStorage.getItem('marketPulseAcceptedDisclaimer'); } catch (e) {}
+            dm.querySelector('button').addEventListener('click', () => {
+                try { localStorage.setItem('marketPulseAcceptedDisclaimer', '1'); } catch (e) {}
+                dm.classList.add('hidden');
+                if (!seen) gm.classList.remove('hidden');
+            });
+            if (!accepted) dm.classList.remove('hidden');
+            else if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
         })();
 
         (function () {
@@ -2950,9 +2965,8 @@
         })();
 
         // ==========================================
-        // 6. LIVE MARKET MODE (real prices, paper money)
+        // 6. LIVE CRYPTO MODE (real prices, paper money)
         //    Crypto: Coinbase public feed (no key, 24/7)
-        //    Stocks: Finnhub (free key, US market hours)
         // ==========================================
         (function () {
             const g = window.marketPulse, sel = document.getElementById('marketSelector');
@@ -2961,21 +2975,16 @@
             const LIST = [
                 ['crypto', 'BTC-USD', 'Bitcoin', 'BTC / USD'],
                 ['crypto', 'ETH-USD', 'Ethereum', 'ETH / USD'],
-                ['crypto', 'SOL-USD', 'Solana', 'SOL / USD'],
-                ['stock', 'AAPL', 'Apple', 'AAPL'],
-                ['stock', 'NVDA', 'Nvidia', 'NVDA'],
-                ['stock', 'TSLA', 'Tesla', 'TSLA'],
-                ['stock', 'MSFT', 'Microsoft', 'MSFT'],
-                ['stock', 'SPY', 'S&P 500 ETF', 'SPY']
+                ['crypto', 'SOL-USD', 'Solana', 'SOL / USD']
             ];
             const HORIZON_MIN = 5, WINDOW = 48, MAX_KEEP = 300;
 
             const og = document.createElement('optgroup');
-            og.label = 'Live prices (real market)';
+            og.label = 'Live crypto (real prices)';
             LIST.forEach(([kind, id, name]) => {
                 const o = document.createElement('option');
                 o.value = 'LIVE:' + kind + ':' + id;
-                o.textContent = '🔴 Live ' + name + (kind === 'crypto' ? ' (24/7)' : ' (stock)');
+                o.textContent = '🔴 Live ' + name + ' (24/7)';
                 og.appendChild(o);
             });
             sel.appendChild(og);
@@ -3003,19 +3012,10 @@
             closeBtn.className = 'hidden w-full mt-2 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer';
             $('btnSkipSetup').after(closeBtn);
 
-            // Finnhub key dialog
-            const km = document.createElement('div');
-            km.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
-            km.innerHTML = '<form class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-3">'
-                + '<h3 class="text-lg font-bold text-white">Live stock prices</h3>'
-                + '<p class="text-xs text-slate-400 leading-relaxed">Live stock prices come from Finnhub. Get a free key at finnhub.io (sign up, then copy the API key from your dashboard) and paste it here. It is saved only on this device.</p>'
-                + '<input id="mpKeyInput" type="text" autocomplete="off" spellcheck="false" placeholder="Paste your Finnhub API key" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-base text-white font-mono focus:outline-none focus:border-emerald-500">'
-                + '<div class="flex justify-end gap-2"><button type="button" id="mpKeyCancel" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-medium cursor-pointer">Cancel</button>'
-                + '<button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold cursor-pointer">Save key</button></div></form>';
-            document.body.appendChild(km);
-            const getKey = () => { try { return localStorage.getItem('mpFinnhubKey') || ''; } catch (e) { return ''; } };
+            // Remove the stock-price key that older versions saved on this device
+            try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
 
-            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, trade: null, clock: null, raf: 0, open: true };
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, trade: null, clock: null, raf: 0 };
 
             const bucket = (ms) => Math.floor(ms / 60000) * 60;
             const tick = (price, ms, size) => {
@@ -3063,57 +3063,19 @@
             const connect = async () => {
                 const gen = ++S.gen;
                 disconnect(false);
-                S.candles = []; S.last = null; S.open = true;
+                S.candles = []; S.last = null;
                 setPill('Connecting', 'wait'); setNote('');
                 draw();
-                if (S.kind === 'crypto') {
-                    try {
-                        const rows = await fetchJSON('https://api.exchange.coinbase.com/products/' + S.id + '/candles?granularity=60');
-                        if (gen !== S.gen) return;
-                        S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
-                        S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
-                        draw();
-                    } catch (e) { if (gen === S.gen) return fail(); }
-                    openSocket(gen, 'wss://ws-feed.exchange.coinbase.com',
-                        () => ({ type: 'subscribe', product_ids: [S.id], channels: ['ticker'] }),
-                        (m) => { if (m.type === 'ticker' && m.product_id === S.id) tick(+m.price, Date.parse(m.time) || Date.now(), +m.last_size || 0); });
-                } else {
-                    const key = getKey();
-                    if (!key) { askKey(); return; }
-                    const q = (p) => 'https://finnhub.io/api/v1/' + p + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(key);
-                    try {
-                        const quote = await fetchJSON(q('quote?symbol=' + S.id));
-                        if (gen !== S.gen) return;
-                        if (!quote || !(quote.c > 0)) throw new Error('bad quote');
-                        try {
-                            const now = Math.floor(Date.now() / 1000);
-                            const k = await fetchJSON(q('stock/candle?symbol=' + S.id + '&resolution=1&from=' + (now - 6 * 3600) + '&to=' + now));
-                            if (k && k.s === 'ok') S.candles = k.t.map((t, i) => ({ time: t, open: k.o[i], high: k.h[i], low: k.l[i], close: k.c[i], volume: k.v[i] })).slice(-120);
-                        } catch (e) { /* history is a paid Finnhub feature; build from live trades instead */ }
-                        if (gen !== S.gen) return;
-                        if (!S.candles.length) S.candles = [{ time: bucket(Date.now()), open: quote.c, high: quote.c, low: quote.c, close: quote.c, volume: 0 }];
-                        S.last = quote.c;
-                        try {
-                            const ms = await fetchJSON(q('stock/market-status?exchange=US'));
-                            S.open = !!(ms && ms.isOpen);
-                        } catch (e) { S.open = true; }
-                        if (gen !== S.gen) return;
-                        draw();
-                        if (!S.open) {
-                            setPill('Market closed', 'bad');
-                            setNote('The US stock market is closed right now, so this price will not move. Stocks trade 6:30 am to 1:00 pm Pacific on weekdays. Pick a live crypto market to trade any time.');
-                        } else if (S.candles.length < 5) {
-                            setNote('Live stock candles build up from now, one per minute. Your free Finnhub plan does not include past candles.');
-                        }
-                    } catch (e) {
-                        if (gen !== S.gen) return;
-                        if (String(e.message).includes('401') || String(e.message).includes('403')) { setPill('Key problem', 'bad'); setNote('Finnhub did not accept the key. Tap here to enter it again.'); note.onclick = () => { note.onclick = null; askKey(); }; return; }
-                        return fail();
-                    }
-                    openSocket(gen, 'wss://ws.finnhub.io?token=' + encodeURIComponent(key),
-                        () => ({ type: 'subscribe', symbol: S.id }),
-                        (m) => { if (m.type === 'trade' && m.data) m.data.forEach(d => { if (d.s === S.id) tick(+d.p, +d.t, +d.v || 0); }); });
-                }
+                try {
+                    const rows = await fetchJSON('https://api.exchange.coinbase.com/products/' + S.id + '/candles?granularity=60');
+                    if (gen !== S.gen) return;
+                    S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
+                    S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
+                    draw();
+                } catch (e) { if (gen === S.gen) return fail(); }
+                openSocket(gen, 'wss://ws-feed.exchange.coinbase.com',
+                    () => ({ type: 'subscribe', product_ids: [S.id], channels: ['ticker'] }),
+                    (m) => { if (m.type === 'ticker' && m.product_id === S.id) tick(+m.price, Date.parse(m.time) || Date.now(), +m.last_size || 0); });
             };
 
             const openSocket = (gen, url, sub, onMsg) => {
@@ -3125,7 +3087,7 @@
                     if (gen !== S.gen) return ws.close();
                     S.retry = 0;
                     ws.send(JSON.stringify(sub()));
-                    if (S.kind === 'crypto' || S.open) setPill('Live', 'ok');
+                    setPill('Live', 'ok');
                 };
                 ws.onmessage = (ev) => { if (gen !== S.gen) return; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
                 ws.onclose = () => {
@@ -3147,26 +3109,6 @@
                 setNote('Live prices could not load. Check your internet connection. (Live prices work in the Market Pulse iPhone app; some web previews block outside data.)');
             };
 
-            const askKey = () => {
-                setPill('Needs key', 'bad');
-                setNote('Live stocks need a free Finnhub key. Tap here to add it.');
-                note.onclick = () => { note.onclick = null; askKey(); };
-                const inp = $('mpKeyInput');
-                inp.value = getKey();
-                km.classList.remove('hidden');
-                setTimeout(() => inp.focus(), 50);
-            };
-            km.querySelector('form').addEventListener('submit', (e) => {
-                e.preventDefault();
-                const v = $('mpKeyInput').value.trim();
-                if (!v) return;
-                try { localStorage.setItem('mpFinnhubKey', v); } catch (err) {}
-                km.classList.add('hidden');
-                note.onclick = null;
-                if (S.on && S.kind === 'stock') connect();
-            });
-            $('mpKeyCancel').addEventListener('click', () => km.classList.add('hidden'));
-
             // ---------- trading on live prices ----------
             const money = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const pnlNow = () => {
@@ -3183,7 +3125,6 @@
 
             const startTrade = (dir) => {
                 if (g.phase !== 'READY' || !S.last || !S.candles.length) return;
-                if (S.kind === 'stock' && !S.open) { setNote('The stock market is closed, so this price will not move. Try a live crypto market, which trades 24/7.'); return; }
                 g.phase = 'ANIMATING';
                 g.sound.playClick();
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
@@ -3249,7 +3190,6 @@
                 closeBtn.classList.add('hidden');
                 pill.className = 'hidden';
                 setNote('');
-                note.onclick = null;
                 $('horizonLabel').textContent = 'Horizon: 8 Candles';
             };
 
