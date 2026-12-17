@@ -35,5 +35,14 @@ for (const page of pages) {
     }
 }
 
+// Other pages that show the support email
+for (const file of [path.join(appDir, 'www', 'index.html'), path.join(appDir, '..', 'support.html')]) {
+    const left = [...new Set(fs.readFileSync(file, 'utf8').match(/\[\[[A-Z_]+\]\]/g) || [])];
+    if (left.length) {
+        console.error(`${path.relative(process.cwd(), file)}: fill in ${left.join(', ')}`);
+        problems++;
+    }
+}
+
 if (check && problems) process.exit(1);
 if (check) console.log('Legal pages are filled in and up to date.');
