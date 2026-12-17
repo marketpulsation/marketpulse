@@ -595,6 +595,9 @@
     <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
 
     <script>
+    // Everything lives inside this function, so none of the game's code or data
+    // can be reached from the browser console.
+    (() => {
         /**
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
@@ -636,14 +639,14 @@
                 return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
             };
             const sign = (key, json) => hash(SALT + key + '|' + json + '|' + json.length);
-            // Saves from before checksums are trusted only on the first launch of this version.
-            // After that, an unsigned save is treated as edited.
+            // Set once this version has saved anything. Before that, an unsigned save is just
+            // left over from an older version and is dropped quietly. After that, it was edited.
             const FLAG = 'marketPulseStoreV2';
-            let legacyAllowed = true;
-            try { legacyAllowed = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
+            let firstLaunch = true;
+            try { firstLaunch = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
             let tamperNoticeShown = false;
             const noticeTamper = () => {
-                if (tamperNoticeShown) return;
+                if (tamperNoticeShown || firstLaunch) return;
                 tamperNoticeShown = true;
                 setTimeout(() => {
                     const c = document.getElementById('toastContainer');
@@ -655,6 +658,7 @@
                     setTimeout(() => d.remove(), 5000);
                 }, 800);
             };
+            const drop = (key) => { noticeTamper(); try { localStorage.removeItem(key); } catch (e) {} return null; };
             return {
                 set(key, value) {
                     try {
@@ -663,35 +667,19 @@
                         localStorage.setItem(FLAG, '1');
                     } catch (e) {}
                 },
-                // Returns the saved value, or null if it is missing or was edited.
-                // Saves from older versions (no checksum) are accepted once and signed.
-                get(key, opts = {}) {
+                // Returns the saved value, or null if it is missing, unsigned or was edited
+                get(key) {
                     let raw = null;
                     try { raw = localStorage.getItem(key); } catch (e) { return null; }
                     if (raw == null) return null;
-                    let outer;
-                    try { outer = JSON.parse(raw); } catch (e) { noticeTamper(); return null; }
-                    if (outer && outer.v === 2 && typeof outer.d === 'string') {
-                        let value = null;
-                        try { value = JSON.parse(outer.d); } catch (e) {}
-                        if (outer.s === sign(key, outer.d) && value !== null) return value;
-                        noticeTamper();
-                        if (opts.allowTampered && value && typeof value === 'object') return { ...value, tampered: true };
-                        try { localStorage.removeItem(key); } catch (e) {}
-                        return null;
-                    }
-                    // Older unsigned save: keep it and sign it from now on (first launch only)
-                    if (outer === null || typeof outer !== 'object' && typeof outer !== 'number') return null;
-                    if (!legacyAllowed) {
-                        noticeTamper();
-                        if (opts.allowTampered && typeof outer === 'object') return { ...outer, tampered: true };
-                        try { localStorage.removeItem(key); } catch (e) {}
-                        return null;
-                    }
-                    this.set(key, outer);
-                    return outer;
+                    let outer = null;
+                    try { outer = JSON.parse(raw); } catch (e) {}
+                    if (!outer || outer.v !== 2 || typeof outer.d !== 'string' || outer.s !== sign(key, outer.d)) return drop(key);
+                    try { return JSON.parse(outer.d); } catch (e) { return drop(key); }
                 },
-                remove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+                remove(key) { try { localStorage.removeItem(key); } catch (e) {} },
+                // A one-way label, so a saved chart doesn't spell out its pattern
+                tag(str) { return hash(SALT + 'tag|' + str); }
             };
         })();
 
@@ -2062,6 +2050,7 @@
 
                 this.restoreAccount();
                 this.settlePendingTrade();
+                this.firstLoad = true;
                 this.initUI();
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
@@ -2409,82 +2398,119 @@
             }
 
             // Keep the practice account on this device between visits
-            saveAccount() {
-                SecureStore.set('marketPulseAccount', {
+            accountState() {
+                return {
                     balance: this.balance, wins: this.wins, losses: this.losses,
                     streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50)
-                });
+                };
+            }
+
+            applyAccountState(a) {
+                this.balance = a.balance;
+                this.wins = a.wins;
+                this.losses = a.losses;
+                this.streak = a.streak;
+                this.bestStreak = a.bestStreak;
+                this.tradeHistory = a.tradeHistory;
+            }
+
+            static cleanAccount(a) {
+                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return null;
+                const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+                const out = { balance: a.balance, wins: n(a.wins), losses: n(a.losses), streak: n(a.streak), bestStreak: n(a.bestStreak) };
+                out.bestStreak = Math.max(out.bestStreak, out.streak);
+                out.tradeHistory = (Array.isArray(a.tradeHistory) ? a.tradeHistory : []).filter(t => t && typeof t === 'object'
+                    && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                return out;
+            }
+
+            // Works out a trade's result and the account after it, without changing anything
+            static settle(state, t) {
+                const rawMovePct = (t.exitPrice - t.entryPrice) / t.entryPrice;
+                const directionalMovePct = t.direction === 'UP' ? rawMovePct : -rawMovePct;
+                // Return = price move x leverage. Loss is capped at the stake (isolated margin).
+                const effectiveReturnPct = directionalMovePct * t.leverage;
+                const allocatedCapital = state.balance * t.allocationPct;
+                const pnl = Math.max(-allocatedCapital, allocatedCapital * effectiveReturnPct);
+                const isWin = pnl > 0;
+                const streak = isWin ? state.streak + 1 : 0;
+                const next = {
+                    balance: Math.max(0, state.balance + pnl),
+                    wins: state.wins + (isWin ? 1 : 0),
+                    losses: state.losses + (isWin ? 0 : 1),
+                    streak,
+                    bestStreak: Math.max(state.bestStreak, streak),
+                    tradeHistory: [{
+                        symbol: t.symbol, direction: t.direction, leverage: t.leverage, difficulty: t.difficulty,
+                        movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
+                    }, ...state.tradeHistory].slice(0, 50)
+                };
+                return { next, rawMovePct, effectiveReturnPct, pnl, isWin };
+            }
+
+            saveAccount(state = this.accountState()) {
+                SecureStore.set('marketPulseAccount', state);
             }
 
             restoreAccount() {
-                const a = SecureStore.get('marketPulseAccount');
-                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return;
-                this.balance = a.balance;
-                ['wins', 'losses', 'streak', 'bestStreak'].forEach(k => { if (Number.isInteger(a[k]) && a[k] >= 0) this[k] = a[k]; });
-                if (this.bestStreak < this.streak) this.bestStreak = this.streak;
-                if (Array.isArray(a.tradeHistory)) {
-                    this.tradeHistory = a.tradeHistory.filter(t => t && typeof t === 'object'
-                        && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
-                }
+                const a = MarketPulseGame.cleanAccount(SecureStore.get('marketPulseAccount'));
+                if (a) this.applyAccountState(a);
             }
 
-            // A trade is recorded the moment it is placed. If the app closes before the result
-            // shows, it is settled on the next launch, so a refresh can't erase a loss.
+            // When a trade is placed, the account is saved as it will be afterwards, before any
+            // candle is shown: practice charts save the real result, live trades count the stake
+            // as lost until they close. A refresh, or deleting saved data, can't undo a loss.
+            // The pending record lets the next launch settle an interrupted trade properly.
+            beginTrade(trade, provisionalExit) {
+                const pre = this.accountState();
+                this.savePendingTrade({ pre, trade });
+                this.saveAccount(MarketPulseGame.settle(pre, { ...trade, exitPrice: provisionalExit }).next);
+                return pre;
+            }
             savePendingTrade(p) { SecureStore.set('marketPulsePendingTrade', p); }
             clearPendingTrade() { SecureStore.remove('marketPulsePendingTrade'); }
 
             settlePendingTrade() {
-                const p = SecureStore.get('marketPulsePendingTrade', { allowTampered: true });
+                const p = SecureStore.get('marketPulsePendingTrade');
                 this.clearPendingTrade();
-                if (!p) return;
-                const valid = (p.direction === 'UP' || p.direction === 'DOWN') && p.entryPrice > 0 && p.exitPrice > 0
-                    && p.allocationPct > 0 && p.allocationPct <= 1 && [1, 2, 5].includes(p.leverage);
-                if (!valid || p.tampered) {
-                    // Someone edited an open trade. Count it as a full loss of the stake.
-                    const pct = p.allocationPct > 0 && p.allocationPct <= 1 ? p.allocationPct : 1;
-                    p.direction = 'UP'; p.entryPrice = 1; p.exitPrice = 0.0001; p.allocationPct = pct; p.leverage = 5;
-                }
-                const raw = (p.exitPrice - p.entryPrice) / p.entryPrice;
-                const dirMove = p.direction === 'UP' ? raw : -raw;
-                const alloc = this.balance * p.allocationPct;
-                const pnl = Math.max(-alloc, alloc * dirMove * p.leverage);
-                const isWin = pnl > 0;
-                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(p.difficulty) ? p.difficulty : 'MEDIUM';
-                this.balance = Math.max(0, this.balance + pnl);
-                if (isWin) {
-                    this.wins++;
-                    this.streak++;
-                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
-                } else {
-                    this.losses++;
-                    this.streak = 0;
-                }
-                this.tradeHistory.unshift({
-                    symbol: String(p.symbol || 'Trade').slice(0, 24), direction: p.direction, leverage: p.leverage, difficulty,
-                    movePct: raw * 100, pnl, isWin, patternName: 'Settled after the app closed'
+                if (!p || !p.trade) return;
+                const t = p.trade, pre = MarketPulseGame.cleanAccount(p.pre);
+                const valid = pre && (t.direction === 'UP' || t.direction === 'DOWN') && t.entryPrice > 0 && t.exitPrice > 0
+                    && t.allocationPct > 0 && t.allocationPct <= 1 && [1, 2, 5].includes(t.leverage);
+                if (!valid) return; // the saved account already holds the safe result
+                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(t.difficulty) ? t.difficulty : 'MEDIUM';
+                const r = MarketPulseGame.settle(pre, {
+                    ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
-                this.achievements.recordTradeOutcome({ isWin, balance: this.balance, streak: this.streak, allocationPct: p.allocationPct, leverage: p.leverage, difficulty, usedHint: true });
+                this.applyAccountState(r.next);
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true });
                 this.saveAccount();
                 this.clearOpenChart();
             }
 
-            // The open practice chart is saved so a refresh shows the same chart.
-            // The only way past a chart is to trade it or press Skip.
+            // The open practice chart is saved so a refresh shows the same chart instead of a
+            // free new one. Its pattern is stored only as a one-way tag, so it can't be read.
             saveOpenChart(scenario) {
-                SecureStore.set('marketPulseOpenChart', { market: this.marketCategory, scenario });
+                const { asset, pattern, ...rest } = scenario;
+                SecureStore.set('marketPulseOpenChart', {
+                    market: this.marketCategory,
+                    scenario: { ...rest, symbol: asset.symbol, pk: SecureStore.tag(pattern.id + '|' + scenario.historyCandles[0].open) }
+                });
             }
             clearOpenChart() { SecureStore.remove('marketPulseOpenChart'); }
             takeOpenChart() {
                 const saved = SecureStore.get('marketPulseOpenChart');
                 if (!saved || !saved.scenario) return null;
                 const sc = saved.scenario, gen = this.generator;
-                const asset = Object.values(gen.assets).flat().find(a => sc.asset && a.symbol === sc.asset.symbol);
-                const pattern = gen.patterns.find(p => sc.pattern && p.id === sc.pattern.id);
                 const okCandles = Array.isArray(sc.historyCandles) && sc.historyCandles.length >= 20
                     && sc.historyCandles.every(c => c && [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite));
-                if (!asset || !pattern || !okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
+                if (!okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
                 if (!['MIX', 'TECH', 'CRYPTO', 'FOREX'].includes(saved.market)) return null;
-                return { market: saved.market, scenario: { ...sc, asset, pattern } };
+                const asset = Object.values(gen.assets).flat().find(a => a.symbol === sc.symbol);
+                const pattern = gen.patterns.find(p => SecureStore.tag(p.id + '|' + sc.historyCandles[0].open) === sc.pk);
+                if (!asset || !pattern) return null;
+                const { symbol, pk, ...rest } = sc;
+                return { market: saved.market, scenario: { ...rest, asset, pattern } };
             }
 
             resetAccount() {
@@ -2525,7 +2551,8 @@
                 }
 
                 // Reuse the chart that was open before a refresh, if there is one
-                const reopened = this.takeOpenChart();
+                const reopened = this.firstLoad ? this.takeOpenChart() : null;
+                this.firstLoad = false;
                 if (reopened) {
                     this.currentScenario = reopened.scenario;
                     if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
@@ -2556,7 +2583,7 @@
 
                 document.getElementById('chartTicker').textContent = asset.symbol;
                 document.getElementById('chartTimeframe').textContent = timeframe;
-                document.getElementById('chartCurrentPrice').textContent = '$' + this.chart.formatPrice(latestClose);
+                document.getElementById('chartCurrentPrice').textContent = '$' + Number(latestClose).toLocaleString('en-US', { minimumFractionDigits: asset.decimals, maximumFractionDigits: asset.decimals });
 
                 const changeEl = document.getElementById('chartSetupChange');
                 changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
@@ -2592,10 +2619,11 @@
                 const futureCandles = this.generator.generateOutcome(this.currentScenario);
 
                 this.clearOpenChart();
-                this.savePendingTrade({
-                    direction, entryPrice, exitPrice: futureCandles[futureCandles.length - 1].close,
-                    allocationPct: this.allocationPct, leverage: this.leverage, difficulty: this.difficulty, symbol: asset.symbol
-                });
+                const finalClose = futureCandles[futureCandles.length - 1].close;
+                this.beginTrade({
+                    direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty: this.difficulty, symbol: asset.symbol, patternName: pattern.name
+                }, finalClose);
 
                 const visibleCandles = [...historyCandles];
                 let step = 0;
@@ -2639,30 +2667,13 @@
                 this.phase = 'RESULT';
                 const { asset, pattern, difficulty } = this.currentScenario;
 
-                const rawMovePct = (exitPrice - entryPrice) / entryPrice;
-                const directionalMovePct = direction === 'UP' ? rawMovePct : -rawMovePct;
-
-                // Return = price move x leverage, the same math as live mode. 1x really is 1x.
-                const effectiveReturnPct = directionalMovePct * this.leverage;
-                const allocatedCapital = this.balance * this.allocationPct;
-
-                // Cap maximum loss to allocated margin (isolated margin protection)
-                const rawPnl = allocatedCapital * effectiveReturnPct;
-                const pnl = Math.max(-allocatedCapital, rawPnl);
-
-                const isWin = pnl > 0;
-                this.balance = Math.max(0, this.balance + pnl);
-
-                if (isWin) {
-                    this.wins++;
-                    this.streak++;
-                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
-                    this.sound.playWin();
-                } else {
-                    this.losses++;
-                    this.streak = 0;
-                    this.sound.playLoss();
-                }
+                const r = MarketPulseGame.settle(this.accountState(), {
+                    direction, entryPrice, exitPrice, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty, symbol: asset.symbol, patternName: pattern.name
+                });
+                const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
+                this.applyAccountState(r.next);
+                if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
                 // Evaluate achievements
                 this.achievements.recordTradeOutcome({
@@ -2676,18 +2687,6 @@
                 });
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
-
-                // Record in history
-                this.tradeHistory.unshift({
-                    symbol: asset.symbol,
-                    direction,
-                    leverage: this.leverage,
-                    difficulty,
-                    movePct: rawMovePct * 100,
-                    pnl,
-                    isWin,
-                    patternName: pattern.name
-                });
 
                 this.updateHUD(); // saves the account
                 this.clearPendingTrade();
@@ -3390,7 +3389,7 @@
                 closeBtn.disabled = false;
                 closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
                 // Keep the open trade saved at the latest price, so closing the app settles it there
-                g.savePendingTrade({ ...t.record, exitPrice: S.last });
+                g.savePendingTrade({ pre: t.pre, trade: { ...t.record, exitPrice: S.last } });
                 if (left <= 0) finish();
             };
 
@@ -3402,8 +3401,8 @@
                 g.sound.playClick();
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
                 S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
-                S.trade.record = { direction: dir, entryPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)' };
-                g.savePendingTrade({ ...S.trade.record, exitPrice: S.last });
+                S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
+                S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
@@ -3595,6 +3594,7 @@
             }
         })();
         };
+    })();
     </script>
 </body>
 </html>
