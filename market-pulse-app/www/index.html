@@ -132,7 +132,8 @@
             #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
             #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
 
-            main { padding-top: 8px !important; padding-bottom: calc(var(--dockH, 130px) + 12px) !important; }
+            main { padding-top: 8px !important; padding-bottom: 12px !important; }
+            #appFooter { padding-bottom: calc(var(--dockH, 130px) + 16px); }
             main > section { gap: 8px !important; }
             #chartBar { padding: 8px 10px !important; row-gap: 8px; }
             #chartBar > div:first-child { width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
@@ -526,6 +527,15 @@
         </aside>
     </main>
 
+    <footer id="appFooter" class="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-2 pb-6 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p>Practice simulator with virtual money. Not financial advice.</p>
+        <nav aria-label="Legal" class="flex items-center gap-3">
+            <a href="legal/terms.html" data-legal="terms" class="hover:text-slate-300 underline underline-offset-2">Terms of Use</a>
+            <a href="legal/privacy.html" data-legal="privacy" class="hover:text-slate-300 underline underline-offset-2">Privacy Policy</a>
+            <a href="mailto:support.marketsimulater@gmail.com?subject=Market%20Pulse%20feedback" class="hover:text-slate-300 underline underline-offset-2">Send feedback</a>
+        </nav>
+    </footer>
+
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
     <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
@@ -588,6 +598,25 @@
                 <button id="btnResetAchievements" class="text-slate-500 hover:text-rose-400 transition cursor-pointer">Reset Achievement Progress</button>
                 <button id="btnDoneAchievements" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold transition cursor-pointer">Close</button>
             </div>
+        </div>
+    </div>
+
+    <!-- LEGAL DOCUMENTS (Terms of Use, Privacy Policy). Pages live in www/legal/ -->
+    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" style="z-index: 70">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+                <h3 id="legalTitle" class="sr-only">Legal</h3>
+                <div role="tablist" class="flex gap-1.5">
+                    <button type="button" role="tab" data-doc="terms" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 cursor-pointer">Terms of Use</button>
+                    <button type="button" role="tab" data-doc="privacy" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 cursor-pointer">Privacy Policy</button>
+                </div>
+                <button type="button" id="btnCloseLegal" aria-label="Close" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <iframe id="legalFrame" title="Legal document" sandbox="allow-popups allow-popups-to-escape-sandbox" class="flex-1 w-full bg-slate-950 border-0"></iframe>
         </div>
     </div>
 
@@ -3269,7 +3298,7 @@
             ];
             const gm = document.createElement('div');
             gm.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
-            gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
+            gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="legal/terms.html" data-legal="terms" class="text-xs text-slate-500 hover:text-slate-300 underline underline-offset-2">Terms and Privacy</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
             document.body.appendChild(gm);
             STEPS.forEach(([t, b], i) => {
                 const li = document.createElement('li');
@@ -3285,22 +3314,67 @@
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeG(); });
             let seen = false;
             try { seen = !!localStorage.getItem('marketPulseSeenGuide'); localStorage.setItem('marketPulseSeenGuide', '1'); } catch (e) {}
-            // First-launch disclaimer (must be accepted before anything else)
+            // First launch: the disclaimer and the Terms must be accepted before anything else.
+            // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
+            // and everyone is asked to agree again on their next launch.
+            const TERMS_VERSION = '2026-12-17';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
             dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
             dm.style.zIndex = '60';
-            dm.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Before you start" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">Before you start</h3></div><div class="px-5 py-2 space-y-3 text-sm text-slate-300 leading-relaxed"><p>Market Pulse is a practice simulator that uses virtual money. It is for education and entertainment only.</p><p>Charts may be simulated or use live crypto prices, but every trade is pretend. Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p></div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I understand</button></div></div>';
+            dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
+                + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Before you start</h3></div>'
+                + '<div class="px-5 py-2 space-y-3 text-sm text-slate-300 leading-relaxed overflow-y-auto">'
+                + '<p>Market Pulse is a practice simulator that uses virtual money. It is for education and entertainment only. You cannot deposit, win or lose real money.</p>'
+                + '<p>Charts may be simulated or use live crypto prices, but every trade is pretend. Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p>'
+                + '<p class="text-xs text-slate-400">You must be 13 or older. By tapping I agree, you accept the <a href="legal/terms.html" data-legal="terms" class="text-indigo-300 underline underline-offset-2">Terms of Use</a> and <a href="legal/privacy.html" data-legal="privacy" class="text-indigo-300 underline underline-offset-2">Privacy Policy</a>.</p>'
+                + '</div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I agree</button></div></div>';
             document.body.appendChild(dm);
             let accepted = false;
-            try { accepted = !!localStorage.getItem('marketPulseAcceptedDisclaimer'); } catch (e) {}
+            try { accepted = localStorage.getItem('marketPulseAcceptedTerms') === TERMS_VERSION; } catch (e) {}
             dm.querySelector('button').addEventListener('click', () => {
-                try { localStorage.setItem('marketPulseAcceptedDisclaimer', '1'); } catch (e) {}
+                try {
+                    localStorage.setItem('marketPulseAcceptedTerms', TERMS_VERSION);
+                    localStorage.removeItem('marketPulseAcceptedDisclaimer'); // replaced by the versioned key above
+                } catch (e) {}
                 dm.classList.add('hidden');
                 if (!seen) gm.classList.remove('hidden');
             });
             if (!accepted) dm.classList.remove('hidden');
             else if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
+        })();
+
+        // Terms of Use and Privacy Policy viewer. Any element with data-legal="terms" or
+        // data-legal="privacy" opens it; the pages themselves live in www/legal/.
+        (function () {
+            const modal = document.getElementById('legalModal');
+            const frame = document.getElementById('legalFrame');
+            if (!modal || !frame) return;
+            const tabs = [...modal.querySelectorAll('[data-doc]')];
+            const ON = ['bg-indigo-600', 'text-white', 'border-indigo-500'];
+            const OFF = ['bg-slate-850', 'hover:bg-slate-800', 'text-slate-300'];
+            const show = (doc) => {
+                if (doc !== 'terms' && doc !== 'privacy') return;
+                frame.src = 'legal/' + doc + '.html';
+                tabs.forEach(t => {
+                    const on = t.dataset.doc === doc;
+                    t.setAttribute('aria-selected', String(on));
+                    ON.forEach(c => t.classList.toggle(c, on));
+                    OFF.forEach(c => t.classList.toggle(c, !on));
+                });
+                modal.classList.remove('hidden');
+            };
+            const close = () => modal.classList.add('hidden');
+            document.addEventListener('click', (e) => {
+                const link = e.target.closest('[data-legal]');
+                if (!link) return;
+                e.preventDefault();
+                show(link.dataset.legal);
+            });
+            tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.doc)));
+            document.getElementById('btnCloseLegal').addEventListener('click', close);
+            modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
         })();
 
         (function () {
