@@ -1568,6 +1568,9 @@
 
             resetZoom(redraw = true) { this.setView(0, this.totalSlots, redraw); }
 
+            // Keep the zoom level but slide to the right edge, where new candles appear
+            showLatest() { if (this.isZoomed()) this.setView(this.totalSlots - this.view.span, this.view.span, false); }
+
             // Zoom by a factor, keeping the slot under screen x (CSS px) in place
             zoomAt(factor, screenX) {
                 const L = this.layout;
@@ -1633,7 +1636,7 @@
                 window.addEventListener('mouseup', () => { if (drag) { drag = null; c.style.cursor = ''; } });
 
                 // Double-click or double-tap goes back to the whole chart
-                c.addEventListener('dblclick', () => this.resetZoom());
+                c.addEventListener('dblclick', () => { if (this.tool === 'cursor') this.resetZoom(); });
             }
 
             bindDrawing() {
@@ -1646,24 +1649,25 @@
                     return { idx, price };
                 };
                 this.canvas.addEventListener('pointerdown', (e) => {
-                    if (this.tool === 'cursor') return;
+                    if (this.tool === 'cursor' || !e.isPrimary) return;
                     const p = toData(e);
                     if (!p) return;
                     e.preventDefault();
-                    if (this.tool === 'hline') { this.drawings.push({ type: 'hline', a: p }); this.render(); return; }
+                    if (this.tool === 'hline') { this.draft = { type: 'hline', a: p }; this.render(); return; }
                     this.draft = { type: this.tool, a: p, b: p };
                     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                 });
                 this.canvas.addEventListener('pointermove', (e) => {
                     if (!this.draft) return;
                     const p = toData(e);
-                    if (p) { this.draft.b = p; this.render(); }
+                    if (p) { if (this.draft.type === 'hline') this.draft.a = p; else this.draft.b = p; this.render(); }
                 });
                 const end = () => {
                     if (!this.draft) return;
                     const d = this.draft;
                     this.draft = null;
-                    if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
+                    if (d.type === 'hline') this.drawings.push({ type: 'hline', a: d.a });
+                    else if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
                     this.render();
                 };
                 this.canvas.addEventListener('pointerup', end);
@@ -1802,6 +1806,11 @@
                     if (c.high > maxPrice) maxPrice = c.high;
                     if (c.volume > maxVol) maxVol = c.volume;
                 });
+
+                if (this.meta.entryPrice !== undefined) {
+                    minPrice = Math.min(minPrice, this.meta.entryPrice);
+                    maxPrice = Math.max(maxPrice, this.meta.entryPrice);
+                }
 
                 if (this.showHint && this.meta.keyLevel) {
                     minPrice = Math.min(minPrice, this.meta.keyLevel);
@@ -2019,8 +2028,7 @@
                     if (d.type === 'hline') {
                         ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6, 4]);
                         ctx.beginPath(); ctx.moveTo(padLeft, ay); ctx.lineTo(rightX, ay); ctx.stroke();
-                        ctx.setLineDash([]); ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
-                        tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                        // its price tag goes on the axis, drawn after the clip below
                     } else if (d.type === 'fvgbox') {
                         const x = Math.min(ax, bx), y = Math.min(ay, by);
                         ctx.fillStyle = 'rgba(251,191,36,0.18)'; ctx.strokeStyle = '#fbbf24';
@@ -2054,6 +2062,14 @@
 
                 ctx.restore(); // end of the zoom clip
 
+                // Level tool price tags on the right axis (only for levels inside the price area)
+                [...this.drawings, ...(this.draft ? [this.draft] : [])].filter(d => d.type === 'hline').forEach(d => {
+                    const ay = priceToY(d.a.price);
+                    if (ay < padTop || ay > padTop + priceHeight) return;
+                    ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
+                    tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                });
+
                 // 6. Active Trade Entry Line
                 if (this.meta.entryPrice !== undefined) {
                     const entryY = priceToY(this.meta.entryPrice);
@@ -2078,7 +2094,7 @@
 
                 // 7. Current Price Tag on Right Axis
                 const latestCandle = this.candles[this.candles.length - 1];
-                const lastY = priceToY(latestCandle.close);
+                const lastY = Math.min(padTop + priceHeight, Math.max(padTop, priceToY(latestCandle.close)));
                 const lastIsUp = latestCandle.close >= latestCandle.open;
 
                 ctx.save();
@@ -2745,7 +2761,8 @@
                 const visibleCandles = [...historyCandles];
                 let step = 0;
 
-                // Show entry line immediately
+                // Show entry line immediately, with the newest candles in view
+                this.chart.showLatest();
                 this.chart.setData(visibleCandles, asset.decimals, {
                     keyLevel,
                     keyLevelType: pattern.keyLevelType,
@@ -3523,6 +3540,7 @@
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
+                g.chart.showLatest();
                 draw();
             };
 
