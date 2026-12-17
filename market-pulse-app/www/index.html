@@ -273,7 +273,7 @@
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
-                    <button id="btnSoundToggle" title="Toggle Sound Effects" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
+                    <button id="btnSoundToggle" title="Toggle Sound Effects" aria-label="Toggle sound effects" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
                         <svg id="iconSoundOn" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                         </svg>
@@ -281,7 +281,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
                         </svg>
                     </button>
-                    <button id="btnResetAccount" title="Reset Account to $10,000" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-rose-400 transition cursor-pointer">
+                    <button id="btnResetAccount" title="Reset Account to $10,000" aria-label="Reset account to $10,000" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-rose-400 transition cursor-pointer">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
@@ -351,7 +351,7 @@
                 <div class="text-xs sm:text-sm">
                     <div class="font-semibold text-amber-300 flex items-center gap-2">
                         <span id="hintTitle">Technical Setup Clue</span>
-                        <span id="hintRsiBadge" class="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-900/90 text-slate-300 border border-slate-700">RSI(14): 31.4</span>
+                        <span id="hintRsiBadge" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-900/90 text-slate-300 border border-slate-700">RSI(14): 31.4</span>
                     </div>
                     <p id="hintDescription" class="text-slate-300 mt-0.5 leading-relaxed">
                         Price has pulled back to a key horizontal support zone while the 14-period RSI approaches oversold territory. Watch for bullish rejection wicks.
@@ -527,7 +527,7 @@
     </main>
 
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -546,7 +546,7 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
             <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/95">
@@ -620,6 +620,80 @@
                 else H.impact({ style: 'LIGHT' });
             } catch (e) {}
         }
+
+        // Saved progress carries a checksum. A hand-edited save (balance, XP, achievements)
+        // no longer matches and is thrown away instead of being trusted. This is not
+        // unbreakable, since everything runs on the device, but it stops casual editing.
+        const SecureStore = (() => {
+            const SALT = 'mp-v2:7f3a91c4e2b85d06';
+            const hash = (str) => {
+                let h1 = 0x811c9dc5, h2 = 0x01000193;
+                for (let i = 0; i < str.length; i++) {
+                    const c = str.charCodeAt(i);
+                    h1 = Math.imul(h1 ^ c, 16777619);
+                    h2 = Math.imul(h2 + c, 2246822507) ^ (h2 >>> 13);
+                }
+                return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+            };
+            const sign = (key, json) => hash(SALT + key + '|' + json + '|' + json.length);
+            // Saves from before checksums are trusted only on the first launch of this version.
+            // After that, an unsigned save is treated as edited.
+            const FLAG = 'marketPulseStoreV2';
+            let legacyAllowed = true;
+            try { legacyAllowed = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
+            let tamperNoticeShown = false;
+            const noticeTamper = () => {
+                if (tamperNoticeShown) return;
+                tamperNoticeShown = true;
+                setTimeout(() => {
+                    const c = document.getElementById('toastContainer');
+                    if (!c) return;
+                    const d = document.createElement('div');
+                    d.className = 'pointer-events-none bg-slate-950/95 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                    d.textContent = 'Some saved progress was changed outside the app, so it was reset.';
+                    c.appendChild(d);
+                    setTimeout(() => d.remove(), 5000);
+                }, 800);
+            };
+            return {
+                set(key, value) {
+                    try {
+                        const json = JSON.stringify(value);
+                        localStorage.setItem(key, JSON.stringify({ v: 2, d: json, s: sign(key, json) }));
+                        localStorage.setItem(FLAG, '1');
+                    } catch (e) {}
+                },
+                // Returns the saved value, or null if it is missing or was edited.
+                // Saves from older versions (no checksum) are accepted once and signed.
+                get(key, opts = {}) {
+                    let raw = null;
+                    try { raw = localStorage.getItem(key); } catch (e) { return null; }
+                    if (raw == null) return null;
+                    let outer;
+                    try { outer = JSON.parse(raw); } catch (e) { noticeTamper(); return null; }
+                    if (outer && outer.v === 2 && typeof outer.d === 'string') {
+                        let value = null;
+                        try { value = JSON.parse(outer.d); } catch (e) {}
+                        if (outer.s === sign(key, outer.d) && value !== null) return value;
+                        noticeTamper();
+                        if (opts.allowTampered && value && typeof value === 'object') return { ...value, tampered: true };
+                        try { localStorage.removeItem(key); } catch (e) {}
+                        return null;
+                    }
+                    // Older unsigned save: keep it and sign it from now on (first launch only)
+                    if (outer === null || typeof outer !== 'object' && typeof outer !== 'number') return null;
+                    if (!legacyAllowed) {
+                        noticeTamper();
+                        if (opts.allowTampered && typeof outer === 'object') return { ...outer, tampered: true };
+                        try { localStorage.removeItem(key); } catch (e) {}
+                        return null;
+                    }
+                    this.set(key, outer);
+                    return outer;
+                },
+                remove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+            };
+        })();
 
         class SoundEngine {
             constructor() {
@@ -815,9 +889,8 @@
 
             load() {
                 try {
-                    const raw = localStorage.getItem(this.storageKey);
-                    if (raw) {
-                        const parsed = JSON.parse(raw);
+                    const parsed = SecureStore.get(this.storageKey);
+                    if (parsed && typeof parsed === 'object') {
                         const def = this.getDefaultState();
                         this.unlocked = parsed.unlocked || {};
                         this.stats = { ...def.stats, ...(parsed.stats || {}) };
@@ -834,14 +907,7 @@
             }
 
             save() {
-                try {
-                    localStorage.setItem(this.storageKey, JSON.stringify({
-                        unlocked: this.unlocked,
-                        stats: this.stats
-                    }));
-                } catch (e) {
-                    console.warn('Unable to persist achievements:', e);
-                }
+                SecureStore.set(this.storageKey, { unlocked: this.unlocked, stats: this.stats });
             }
 
             resetAll() {
@@ -936,7 +1002,7 @@
                 if (!container) return;
 
                 const toast = document.createElement('div');
-                toast.className = 'pointer-events-auto bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
+                toast.className = 'pointer-events-none bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
                 toast.innerHTML = `
                     <div class="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
                         ${ach.icon}
@@ -1036,20 +1102,17 @@
                 this.difficultyProfiles = {
                     EASY: {
                         noiseMultiplier: 0.58,
-                        winProbBonus: 0.14,
-                        rewardMultiplier: 3.6,
+                        winProbBonus: 0.05,
                         allowHardPatterns: false
                     },
                     MEDIUM: {
                         noiseMultiplier: 1.0,
                         winProbBonus: 0.0,
-                        rewardMultiplier: 3.2,
                         allowHardPatterns: false
                     },
                     HARD: {
                         noiseMultiplier: 1.48,
-                        winProbBonus: -0.09,
-                        rewardMultiplier: 3.9,
+                        winProbBonus: -0.04,
                         allowHardPatterns: true
                     }
                 };
@@ -1060,7 +1123,7 @@
                         id: 'BULL_FLAG',
                         name: 'Bullish Flag Consolidation',
                         bias: 'UP',
-                        winProb: 0.76,
+                        winProb: 0.60,
                         hardOnly: false,
                         hint: 'Strong impulsive rally followed by tight, low-volume sideways/downward consolidation above the 9 EMA. Classic continuation setup.',
                         winExplanation: 'Buyers absorbed profit-taking in a tight flag and broke above upper channel resistance with expanding volume.',
@@ -1071,7 +1134,7 @@
                         id: 'DOUBLE_BOTTOM',
                         name: 'Double Bottom W-Reversal',
                         bias: 'UP',
-                        winProb: 0.74,
+                        winProb: 0.58,
                         hardOnly: false,
                         hint: 'Price tested a major horizontal support floor twice and printed a higher low with bullish rejection wicks. Watch for a neckline push.',
                         winExplanation: 'Demand held firm at the double-bottom floor, squeezing short sellers as price reclaimed both the 9 EMA and 21 SMA.',
@@ -1082,7 +1145,7 @@
                         id: 'RESISTANCE_REJECTION',
                         name: 'Double Top / Supply Rejection',
                         bias: 'DOWN',
-                        winProb: 0.75,
+                        winProb: 0.59,
                         hardOnly: false,
                         hint: 'Price rallied into an overhead resistance ceiling twice, leaving long upper wicks and losing momentum below the 9 EMA.',
                         winExplanation: 'Sellers defended the overhead supply zone aggressively, driving price down through short-term moving average support.',
@@ -1093,7 +1156,7 @@
                         id: 'BEAR_FLAG',
                         name: 'Bearish Breakdown & Retest',
                         bias: 'DOWN',
-                        winProb: 0.76,
+                        winProb: 0.60,
                         hardOnly: false,
                         hint: 'Sharp sell-off broke below the 21 SMA, followed by a weak, low-volume bounce retesting broken support as new resistance.',
                         winExplanation: 'Former support flipped into resistance cleanly, sparking a second leg down as buyers stepped aside.',
@@ -1104,7 +1167,7 @@
                         id: 'OVERSOLD_BOUNCE',
                         name: 'Exhaustion & RSI Oversold Bounce',
                         bias: 'UP',
-                        winProb: 0.72,
+                        winProb: 0.57,
                         hardOnly: false,
                         hint: 'Extended downward cascade stretched price far below the 21 SMA with climactic selling volume—ripe for a mean-reversion snapback.',
                         winExplanation: 'Selling climax exhausted supply, allowing bargain hunters to trigger a sharp mean-reversion rally toward the 21 SMA.',
@@ -1115,7 +1178,7 @@
                         id: 'RISING_WEDGE_BREAK',
                         name: 'Rising Wedge Exhaustion',
                         bias: 'DOWN',
-                        winProb: 0.73,
+                        winProb: 0.57,
                         hardOnly: false,
                         hint: 'Price is grinding higher on narrowing candle bodies and fading volume, signaling buyer exhaustion near a psychological top.',
                         winExplanation: 'Narrowing upward momentum snapped as sellers broke the rising trendline, accelerating profit-taking.',
@@ -1126,7 +1189,7 @@
                         id: 'STOP_HUNT_SWEEP',
                         name: 'Liquidity Sweep & Stop-Hunt Reversal',
                         bias: 'UP',
-                        winProb: 0.70,
+                        winProb: 0.55,
                         hardOnly: true,
                         hint: 'Price briefly wicked below range support to trigger retail stop-losses before snapping right back inside the range.',
                         winExplanation: 'Institutional liquidity sweep cleared weak longs below support and fueled an aggressive reversal squeeze higher.',
@@ -1137,7 +1200,7 @@
                         id: 'BULL_TRAP_FAKEOUT',
                         name: 'Upthrust Bull Trap Fakeout',
                         bias: 'DOWN',
-                        winProb: 0.71,
+                        winProb: 0.56,
                         hardOnly: true,
                         hint: 'Price spiked above range resistance on erratic wicks, trapping late breakout buyers before slipping back beneath the 9 EMA.',
                         winExplanation: 'Breakout buyers were trapped above resistance; once price fell back into the range, cascading stop-losses drove a sharp drop.',
@@ -1163,12 +1226,7 @@
                 const availablePatterns = this.patterns.filter(p => !p.hardOnly || profile.allowHardPatterns);
                 const pattern = availablePatterns[Math.floor(Math.random() * availablePatterns.length)];
 
-                const effectiveWinProb = Math.min(0.92, Math.max(0.55, pattern.winProb + profile.winProbBonus));
-                const followsPattern = Math.random() < effectiveWinProb;
-                const actualOutcomeDirection = followsPattern ? pattern.bias : (pattern.bias === 'UP' ? 'DOWN' : 'UP');
-
                 const historyCount = 48;
-                const futureCount = 8;
                 const candles = [];
 
                 // Randomize starting price slightly around basePrice
@@ -1287,9 +1345,37 @@
                     ? Math.min(...recentSlice.map(c => c.low))
                     : Math.max(...recentSlice.map(c => c.high));
 
-                // Generate 8 future outcome candles
+                const rsi = this.calculateRSI(candles, 14);
+                const timeframes = ['15M', '1H', '4H'];
+                const timeframe = timeframes[Math.floor(Math.random() * timeframes.length)];
+
+                // The future candles are NOT made here. They are made by generateOutcome() only
+                // after the player has locked in a direction, so the answer is never sitting in memory.
+                return {
+                    asset,
+                    timeframe,
+                    difficulty,
+                    pattern,
+                    keyLevel,
+                    rsi,
+                    historyCandles: candles
+                };
+            }
+
+            generateOutcome(scenario) {
+                const { asset, pattern, difficulty, historyCandles } = scenario;
+                const profile = this.difficultyProfiles[difficulty] || this.difficultyProfiles.MEDIUM;
+                const vol = asset.volatility;
+                const historyCount = historyCandles.length;
+                const futureCount = 8;
+
+                // Patterns only tilt the odds a little (about 51-65%), so good reads still lose often
+                const effectiveWinProb = Math.min(0.65, Math.max(0.50, pattern.winProb + profile.winProbBonus));
+                const followsPattern = Math.random() < effectiveWinProb;
+                const actualOutcomeDirection = followsPattern ? pattern.bias : (pattern.bias === 'UP' ? 'DOWN' : 'UP');
+
                 const futureCandles = [];
-                let futurePrice = price;
+                let futurePrice = historyCandles[historyCount - 1].close;
                 const futureDirSign = actualOutcomeDirection === 'UP' ? 1 : -1;
 
                 for (let j = 0; j < futureCount; j++) {
@@ -1313,37 +1399,33 @@
                 }
 
                 // Guarantee the final close reflects the intended outcome direction cleanly
-                const entryPrice = candles[candles.length - 1].close;
+                const entryPrice = historyCandles[historyCount - 1].close;
                 const finalClose = futureCandles[futureCandles.length - 1].close;
                 const rawPct = (finalClose - entryPrice) / entryPrice;
 
+                let target = null;
                 if (actualOutcomeDirection === 'UP' && rawPct < vol * 0.85) {
-                    const last = futureCandles[futureCandles.length - 1];
-                    last.close = entryPrice * (1 + vol * (1.25 + Math.random() * 1.2));
-                    last.high = Math.max(last.high, last.close * (1 + vol * 0.25));
+                    target = entryPrice * (1 + vol * (1.25 + Math.random() * 1.2));
                 } else if (actualOutcomeDirection === 'DOWN' && rawPct > -vol * 0.85) {
-                    const last = futureCandles[futureCandles.length - 1];
-                    last.close = entryPrice * (1 - vol * (1.25 + Math.random() * 1.2));
-                    last.low = Math.min(last.low, last.close * (1 - vol * 0.25));
+                    target = entryPrice * (1 - vol * (1.25 + Math.random() * 1.2));
+                }
+                if (target !== null) {
+                    // Tilt the whole path a little at a time so it still looks like a natural move
+                    const n = futureCandles.length, ratio = target / finalClose;
+                    let prevClose = entryPrice;
+                    futureCandles.forEach((c, j) => {
+                        const k = Math.pow(ratio, (j + 1) / n);
+                        const scale = (v) => v * k;
+                        const close = scale(c.close), high = scale(c.high), low = scale(c.low);
+                        c.open = prevClose;
+                        c.close = close;
+                        c.high = Math.max(high, c.open, close);
+                        c.low = Math.max(0.0001, Math.min(low, c.open, close));
+                        prevClose = close;
+                    });
                 }
 
-                const rsi = this.calculateRSI(candles, 14);
-                const timeframes = ['15M', '1H', '4H'];
-                const timeframe = timeframes[Math.floor(Math.random() * timeframes.length)];
-
-                return {
-                    asset,
-                    timeframe,
-                    difficulty,
-                    rewardMultiplier: profile.rewardMultiplier,
-                    pattern,
-                    followsPattern,
-                    actualOutcomeDirection,
-                    keyLevel,
-                    rsi,
-                    historyCandles: candles,
-                    futureCandles
-                };
+                return futureCandles;
             }
 
             createCandle(open, drift, volatility, volumeBase, index) {
@@ -1531,8 +1613,19 @@
             }
 
             setData(candles, decimals = 2, meta = {}) {
-                const sig = candles.length ? candles[0].open + '|' + candles[0].close : '';
-                if (sig !== this._sig) { this.drawings = []; this.draft = null; this._sig = sig; }
+                // Practice charts: a new chart clears the drawings. Live charts (meta.drawKey) keep them
+                // and shift them by the minutes the window has moved, so lines stay on their candles.
+                const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
+                if (sig !== this._sig) {
+                    this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
+                    const shift = Math.round((candles[0].time - this._t0) / 60);
+                    const move = (pt) => (pt ? { ...pt, idx: pt.idx - shift } : pt);
+                    this.drawings = this.drawings.map(d => ({ ...d, a: move(d.a), b: move(d.b) }))
+                        .filter(d => Math.max(d.a.idx, d.b ? d.b.idx : d.a.idx) >= 0 || d.type === 'hline');
+                    if (this.draft) this.draft = { ...this.draft, a: move(this.draft.a), b: move(this.draft.b) };
+                }
+                if (meta.drawKey && candles.length) this._t0 = candles[0].time;
                 this.candles = candles;
                 this.decimals = decimals;
                 this.meta = meta;
@@ -1937,7 +2030,9 @@
         // 5. GAME STATE & TRADING CONTROLLER
         // ==========================================
         class MarketPulseGame {
-            constructor() {
+            constructor(hooks = {}) {
+                // Helpers from the other modules (XP, journal, speed). Kept private, not on window.
+                this.hooks = hooks;
                 this.sound = new SoundEngine();
                 this.achievements = new AchievementManager(this.sound);
                 this.generator = new ScenarioGenerator();
@@ -1964,6 +2059,8 @@
                 this.revealTimer = null;
                 this.hintUsedThisRound = false;
 
+                this.restoreAccount();
+                this.settlePendingTrade();
                 this.initUI();
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
@@ -2018,7 +2115,7 @@
                 document.getElementById('btnSkipSetup').addEventListener('click', () => {
                     if (this.phase === 'ANIMATING') return;
                     this.sound.playClick();
-                    if (this.phase === 'READY') {
+                    if (this.phase === 'READY' && this.currentScenario && !this.currentScenario.live) {
                         this.achievements.recordSkip();
                     }
                     this.loadNewScenario();
@@ -2127,10 +2224,25 @@
                 document.getElementById('btnCloseAchievements').addEventListener('click', closeAchModal);
                 document.getElementById('btnDoneAchievements').addEventListener('click', closeAchModal);
 
-                document.getElementById('btnResetAchievements').addEventListener('click', () => {
+                let resetAchArmed = null;
+                document.getElementById('btnResetAchievements').addEventListener('click', (e) => {
+                    const b = e.currentTarget;
+                    this.sound.playClick();
+                    if (!resetAchArmed) {
+                        b.textContent = 'Tap again to erase all achievements';
+                        resetAchArmed = setTimeout(() => { resetAchArmed = null; b.textContent = 'Reset Achievement Progress'; }, 3000);
+                        return;
+                    }
+                    clearTimeout(resetAchArmed);
+                    resetAchArmed = null;
+                    b.textContent = 'Reset Achievement Progress';
                     this.achievements.resetAll();
                     this.achievements.renderModal();
-                    this.sound.playClick();
+                });
+
+                // Tapping the dark area around the achievements window closes it, like the other windows
+                document.getElementById('achievementsModal').addEventListener('click', (e) => {
+                    if (e.target === e.currentTarget) closeAchModal();
                 });
 
                 // Sound Toggle
@@ -2161,13 +2273,22 @@
 
                 // Keyboard Shortcuts
                 window.addEventListener('keydown', (e) => {
-                    if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+                    const el = e.target;
+                    // Typing in a field (journal notes, menus) is never a game shortcut
+                    if (el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
 
                     if (e.code === 'Escape') {
                         document.getElementById('achievementsModal').classList.add('hidden');
                         document.getElementById('customModal').classList.add('hidden');
                         return;
                     }
+
+                    if (!['ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].includes(e.code)) return;
+                    // Shortcuts are off while any dialog is open, so nothing happens out of sight
+                    if (this.isDialogOpen()) return;
+                    e.preventDefault();
+                    // Holding a key down must not place trades or skip charts over and over
+                    if (e.repeat) return;
 
                     if (e.code === 'ArrowUp' || e.code === 'KeyW') {
                         e.preventDefault();
@@ -2179,7 +2300,7 @@
                         e.preventDefault();
                         if (this.phase === 'READY') {
                             this.sound.playClick();
-                            this.achievements.recordSkip();
+                            if (this.currentScenario && !this.currentScenario.live) this.achievements.recordSkip();
                             this.loadNewScenario();
                         } else if (this.phase === 'RESULT') {
                             this.sound.playClick();
@@ -2190,6 +2311,7 @@
 
                 this.updateHUD();
                 this.updateTicketUI();
+                this.renderTradeHistory();
             }
 
             applyDifficultyRules(reloadScenario = true) {
@@ -2276,8 +2398,96 @@
                 document.getElementById('customModal').classList.remove('hidden');
             }
 
+            isDialogOpen() {
+                return [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
+            }
+
+            // Keep the practice account on this device between visits
+            saveAccount() {
+                SecureStore.set('marketPulseAccount', {
+                    balance: this.balance, wins: this.wins, losses: this.losses,
+                    streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50)
+                });
+            }
+
+            restoreAccount() {
+                const a = SecureStore.get('marketPulseAccount');
+                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return;
+                this.balance = a.balance;
+                ['wins', 'losses', 'streak', 'bestStreak'].forEach(k => { if (Number.isInteger(a[k]) && a[k] >= 0) this[k] = a[k]; });
+                if (this.bestStreak < this.streak) this.bestStreak = this.streak;
+                if (Array.isArray(a.tradeHistory)) {
+                    this.tradeHistory = a.tradeHistory.filter(t => t && typeof t === 'object'
+                        && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                }
+            }
+
+            // A trade is recorded the moment it is placed. If the app closes before the result
+            // shows, it is settled on the next launch, so a refresh can't erase a loss.
+            savePendingTrade(p) { SecureStore.set('marketPulsePendingTrade', p); }
+            clearPendingTrade() { SecureStore.remove('marketPulsePendingTrade'); }
+
+            settlePendingTrade() {
+                const p = SecureStore.get('marketPulsePendingTrade', { allowTampered: true });
+                this.clearPendingTrade();
+                if (!p) return;
+                const valid = (p.direction === 'UP' || p.direction === 'DOWN') && p.entryPrice > 0 && p.exitPrice > 0
+                    && p.allocationPct > 0 && p.allocationPct <= 1 && [1, 2, 5].includes(p.leverage);
+                if (!valid || p.tampered) {
+                    // Someone edited an open trade. Count it as a full loss of the stake.
+                    const pct = p.allocationPct > 0 && p.allocationPct <= 1 ? p.allocationPct : 1;
+                    p.direction = 'UP'; p.entryPrice = 1; p.exitPrice = 0.0001; p.allocationPct = pct; p.leverage = 5;
+                }
+                const raw = (p.exitPrice - p.entryPrice) / p.entryPrice;
+                const dirMove = p.direction === 'UP' ? raw : -raw;
+                const alloc = this.balance * p.allocationPct;
+                const pnl = Math.max(-alloc, alloc * dirMove * p.leverage);
+                const isWin = pnl > 0;
+                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(p.difficulty) ? p.difficulty : 'MEDIUM';
+                this.balance = Math.max(0, this.balance + pnl);
+                if (isWin) {
+                    this.wins++;
+                    this.streak++;
+                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
+                } else {
+                    this.losses++;
+                    this.streak = 0;
+                }
+                this.tradeHistory.unshift({
+                    symbol: String(p.symbol || 'Trade').slice(0, 24), direction: p.direction, leverage: p.leverage, difficulty,
+                    movePct: raw * 100, pnl, isWin, patternName: 'Settled after the app closed'
+                });
+                this.achievements.recordTradeOutcome({ isWin, balance: this.balance, streak: this.streak, allocationPct: p.allocationPct, leverage: p.leverage, difficulty, usedHint: true });
+                this.saveAccount();
+                this.clearOpenChart();
+            }
+
+            // The open practice chart is saved so a refresh shows the same chart.
+            // The only way past a chart is to trade it or press Skip.
+            saveOpenChart(scenario) {
+                SecureStore.set('marketPulseOpenChart', { market: this.marketCategory, scenario });
+            }
+            clearOpenChart() { SecureStore.remove('marketPulseOpenChart'); }
+            takeOpenChart() {
+                const saved = SecureStore.get('marketPulseOpenChart');
+                if (!saved || !saved.scenario) return null;
+                const sc = saved.scenario, gen = this.generator;
+                const asset = Object.values(gen.assets).flat().find(a => sc.asset && a.symbol === sc.asset.symbol);
+                const pattern = gen.patterns.find(p => sc.pattern && p.id === sc.pattern.id);
+                const okCandles = Array.isArray(sc.historyCandles) && sc.historyCandles.length >= 20
+                    && sc.historyCandles.every(c => c && [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite));
+                if (!asset || !pattern || !okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
+                if (!['MIX', 'TECH', 'CRYPTO', 'FOREX'].includes(saved.market)) return null;
+                return { market: saved.market, scenario: { ...sc, asset, pattern } };
+            }
+
             resetAccount() {
                 if (this.revealTimer) clearInterval(this.revealTimer);
+                this.clearPendingTrade();
+                this.clearOpenChart();
+                // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
+                this.achievements.stats.dippedBelow7500 = false;
+                this.achievements.save();
                 this.balance = this.initialBalance;
                 this.wins = 0;
                 this.losses = 0;
@@ -2297,6 +2507,9 @@
 
                 // Check if account needs automatic refill prompt
                 if (this.balance < 10) {
+                    this.phase = 'DEPLETED'; // nothing can be traded until the account is refilled
+                    this.clearOpenChart();
+                    ['btnPredictUp', 'btnPredictDown'].forEach(id => { document.getElementById(id).disabled = true; });
                     this.openModal(
                         'Margin Call — Account Depleted',
                         'Your virtual equity dropped below $10.00. High leverage without strict position sizing can wipe out an account quickly! Ready to refill $10,000 and try again?',
@@ -2305,7 +2518,20 @@
                     return;
                 }
 
-                this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
+                // Reuse the chart that was open before a refresh, if there is one
+                const reopened = this.takeOpenChart();
+                if (reopened) {
+                    this.currentScenario = reopened.scenario;
+                    if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
+                        this.marketCategory = reopened.market;
+                        document.getElementById('marketSelector').value = reopened.market;
+                        this.difficulty = reopened.scenario.difficulty;
+                        this.applyDifficultyRules(false);
+                    }
+                } else {
+                    this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
+                    this.saveOpenChart(this.currentScenario);
+                }
                 this.hintUsedThisRound = this.chart.showHint && this.difficulty !== 'HARD';
                 const { asset, timeframe, pattern, keyLevel, rsi, historyCandles } = this.currentScenario;
 
@@ -2331,9 +2557,10 @@
                 changeEl.className = `font-mono text-xs font-medium ${pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
                 // Update Hint Banner content
-                document.getElementById('hintTitle').textContent = `Setup Clue: ${pattern.name}`;
+                const hintsAllowed = this.difficulty !== 'HARD';
+                document.getElementById('hintTitle').textContent = hintsAllowed ? `Setup Clue: ${pattern.name}` : 'Hints locked';
                 document.getElementById('hintRsiBadge').textContent = `RSI(14): ${rsi.toFixed(1)}`;
-                document.getElementById('hintDescription').textContent = pattern.hint;
+                document.getElementById('hintDescription').textContent = hintsAllowed ? pattern.hint : '';
 
                 // Render initial historical chart
                 this.chart.resize();
@@ -2353,9 +2580,16 @@
                 document.getElementById('btnPredictDown').disabled = true;
                 document.getElementById('btnSkipSetup').disabled = true;
 
-                const { historyCandles, futureCandles, asset, keyLevel, pattern } = this.currentScenario;
+                const { historyCandles, asset, keyLevel, pattern } = this.currentScenario;
                 const entryIndex = historyCandles.length - 1;
                 const entryPrice = historyCandles[entryIndex].close;
+                const futureCandles = this.generator.generateOutcome(this.currentScenario);
+
+                this.clearOpenChart();
+                this.savePendingTrade({
+                    direction, entryPrice, exitPrice: futureCandles[futureCandles.length - 1].close,
+                    allocationPct: this.allocationPct, leverage: this.leverage, difficulty: this.difficulty, symbol: asset.symbol
+                });
 
                 const visibleCandles = [...historyCandles];
                 let step = 0;
@@ -2392,18 +2626,18 @@
                         clearInterval(this.revealTimer);
                         this.resolveTrade(direction, entryPrice, futureCandles[futureCandles.length - 1].close);
                     }
-                }, window.mpRevealMs || 220);
+                }, this.hooks.revealMs || 220);
             }
 
             resolveTrade(direction, entryPrice, exitPrice) {
                 this.phase = 'RESULT';
-                const { asset, pattern, rewardMultiplier, difficulty } = this.currentScenario;
+                const { asset, pattern, difficulty } = this.currentScenario;
 
                 const rawMovePct = (exitPrice - entryPrice) / entryPrice;
                 const directionalMovePct = direction === 'UP' ? rawMovePct : -rawMovePct;
 
-                // Scale simulated intraday move based on difficulty reward dynamics
-                const effectiveReturnPct = directionalMovePct * (rewardMultiplier || 3.2) * this.leverage;
+                // Return = price move x leverage, the same math as live mode. 1x really is 1x.
+                const effectiveReturnPct = directionalMovePct * this.leverage;
                 const allocatedCapital = this.balance * this.allocationPct;
 
                 // Cap maximum loss to allocated margin (isolated margin protection)
@@ -2435,7 +2669,7 @@
                     usedHint: this.hintUsedThisRound || this.chart.showHint
                 });
 
-                if (window.mpProgress) window.mpProgress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
+                if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
 
                 // Record in history
                 this.tradeHistory.unshift({
@@ -2449,7 +2683,8 @@
                     patternName: pattern.name
                 });
 
-                this.updateHUD();
+                this.updateHUD(); // saves the account
+                this.clearPendingTrade();
                 this.updateTicketUI();
                 this.renderTradeHistory();
                 this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl);
@@ -2466,7 +2701,7 @@
                 const roiEl = document.getElementById('outcomeRoi');
                 const expEl = document.getElementById('outcomeExplanation');
 
-                badge.textContent = isWin ? 'PROFIT' : 'STOPPED';
+                badge.textContent = isWin ? 'PROFIT' : 'LOSS';
                 badge.className = `px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
                     isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
                 }`;
@@ -2492,12 +2727,13 @@
                 expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
-                if (window.mpJournal) window.mpJournal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
+                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
 
                 overlay.classList.remove('hidden');
             }
 
             updateHUD() {
+                this.saveAccount();
                 document.getElementById('hudBalance').textContent =
                     '$' + this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -2579,24 +2815,25 @@
                     return;
                 }
 
+                const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 container.innerHTML = this.tradeHistory.slice(0, 15).map(t => {
                     const sign = t.pnl >= 0 ? '+' : '-';
                     const pnlFormatted = `${sign}$${Math.abs(t.pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                     const dirBadge = t.direction === 'UP'
                         ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono text-[10px] font-bold">LONG</span>'
                         : '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 font-mono text-[10px] font-bold">SHORT</span>';
-                    const diffTag = t.difficulty ? `<span class="font-mono text-[10px] text-slate-500">• ${t.difficulty[0]}</span>` : '';
+                    const diffTag = t.difficulty ? `<span class="font-mono text-[10px] text-slate-500">• ${esc(String(t.difficulty)[0])}</span>` : '';
 
                     return `
                         <div class="bg-slate-950/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs">
                             <div>
                                 <div class="flex items-center gap-1.5">
                                     ${dirBadge}
-                                    <span class="font-mono font-bold text-slate-200">${t.symbol}</span>
-                                    <span class="font-mono text-[10px] text-slate-500">${t.leverage}x</span>
+                                    <span class="font-mono font-bold text-slate-200">${esc(t.symbol)}</span>
+                                    <span class="font-mono text-[10px] text-slate-500">${esc(t.leverage)}x</span>
                                     ${diffTag}
                                 </div>
-                                <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[165px]">${t.patternName}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[165px]">${esc(t.patternName)}</div>
                             </div>
                             <div class="text-right font-mono">
                                 <div class="font-bold ${t.isWin ? 'text-emerald-400' : 'text-rose-400'}">${pnlFormatted}</div>
@@ -2610,6 +2847,7 @@
 
         // Launch Market Pulse once DOM & Canvas are ready
         window.onload = function () {
+            const hooks = {}; // shared between the modules below; deliberately not on window
             (function () {
             const RANKS = [['Rookie', 0], ['Apprentice', 100], ['Trader', 300], ['Pro', 700], ['Market Wizard', 1500]];
             const LESSONS = [
@@ -2624,15 +2862,15 @@
                 ['Moving to real markets', 'Treat this as practice, not a promise of results. Live trading adds fees, slippage, and real emotions. Common next steps: keep a trade journal, paper trade on a broker\'s demo account, then start with very small size. This game is educational and is not financial advice.']
             ];
             const KEY = 'marketPulseXP';
-            const load = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } };
-            const save = (v) => { try { localStorage.setItem(KEY, String(v)); } catch (e) {} };
+            const load = () => { const v = Number(SecureStore.get(KEY)); return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+            const save = (v) => SecureStore.set(KEY, v);
             let xp = load();
             const rankIdx = (x) => RANKS.reduce((r, [, t], i) => (x >= t ? i : r), 0);
             const toast = (t, big) => {
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-auto bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
+                d.className = 'pointer-events-none bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), big ? 4000 : 2200);
@@ -2668,10 +2906,10 @@
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
             modal.querySelector('#mpShare').addEventListener('click', async () => {
                 const g = (id) => (document.getElementById(id) || {}).textContent || '--';
-                const text = `Market Pulse \u00b7 ${RANKS[rankIdx(xp)][0]} (${xp} XP)\nBalance ${g('hudBalance')} \u00b7 Return ${g('hudReturn')} \u00b7 Win rate ${g('hudWinRate')} \u00b7 Best streak ${g('hudBestStreak')}`;
+                const text = `Market Pulse \u00b7 ${RANKS[rankIdx(xp)][0]} (${xp} XP)\nBalance ${g('hudBalance')} \u00b7 Return ${g('hudReturn')} \u00b7 Win rate ${g('hudWinRate')} \u00b7 Best streak ${g('hudBestStreak').replace(/[()]/g, '')}`;
                 try { await navigator.clipboard.writeText(text); toast('Stats copied to clipboard'); } catch (e) { toast('Copy is not available here'); }
             });
-            window.mpProgress = {
+            hooks.progress = {
                 award({ isWin, streak, usedHint, exposure }) {
                     const before = rankIdx(xp);
                     const gain = (isWin ? 20 : 5) + (isWin && !usedHint ? 10 : 0) + (isWin ? Math.min(streak || 0, 5) * 2 : 0) + (exposure <= 0.5 ? 5 : 0);
@@ -2749,7 +2987,7 @@
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-auto bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.className = 'pointer-events-none bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), 2200);
@@ -2764,7 +3002,7 @@
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
                 else if (act === 'copy') {
-                    const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${e.tags.length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
+                    const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${(e.tags || []).length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
                     try { await navigator.clipboard.writeText(text || 'Journal is empty'); toast('Journal copied'); } catch (e) { toast('Copy is not available here'); }
                 } else if (act === 'clear') {
                     if (!clearArmed) { clearArmed = true; t.textContent = 'Click again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
@@ -2801,7 +3039,7 @@
                 f.querySelector('textarea').addEventListener('input', (ev) => { e.note = ev.target.value; saveSoon(); });
             };
 
-            window.mpJournal = {
+            hooks.journal = {
                 log(info) {
                     const e = Object.assign({ id: Date.now() + '' + Math.floor(Math.random() * 1000), t: Date.now(), tags: [], note: '', img: '' }, info);
                     entries.unshift(e);
@@ -2824,10 +3062,13 @@
             render();
         })();
 
-        window.marketPulse = new MarketPulseGame();
+        const game = new MarketPulseGame(hooks);
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'marketPulseAccount' || e.key === 'marketPulsePendingTrade') location.reload();
+        });
 
         (function () {
-            const g = window.marketPulse, strip = document.getElementById('toolStrip');
+            const g = game, strip = document.getElementById('toolStrip');
             if (!g || !strip) return;
             const mk = (label, tone) => {
                 const b = document.createElement('button');
@@ -2877,13 +3118,14 @@
                 panel.classList.remove('hidden');
                 explainBtn.textContent = 'Hide explanation';
             });
+            hooks.hideExplain = () => { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; };
 
             // How to play guide
             const STEPS = [
                 ['What you are doing', 'Each round shows a chart that ends at "now". Decide whether price will go up or down next, then place a practice trade. It uses pretend money, so nothing is at risk.'],
                 ['Long or Short', 'Long (up) means you make money if price rises. Short (down) means you make money if price falls.'],
                 ['Size and leverage', 'Size is how much of your practice money you put in. Leverage multiplies both gains and losses. While you are learning, use a small size and 1x.'],
-                ['The result', 'The chart reveals the next candles and shows your profit or loss, plus why it played out. Add a quick note in your journal so you remember the lesson.'],
+                ['The result', 'The chart reveals the next candles and shows your profit or loss, plus a possible reason. Practice charts are made up, and patterns here work only a bit more than half the time, so good reads will still lose sometimes. Real markets can be even less predictable.'],
                 ['Not sure?', 'Tap Explain this chart for a plain-English read, or the Pattern Hint. It is fine to skip a setup when nothing looks clear. Choosing when not to trade is a real skill.']
             ];
             const gm = document.createElement('div');
@@ -2923,16 +3165,21 @@
         })();
 
         (function () {
-            const g = window.marketPulse, strip = document.getElementById('toolStrip');
+            const g = game, strip = document.getElementById('toolStrip');
             if (!g || !strip) return;
             const SPEEDS = { Slow: [900, 1200], Normal: [220, 600], Fast: [110, 250] }; // [trade reveal ms, replay ms]
-            window.mpRevealMs = SPEEDS.Slow[0];
+            let speed = 'Slow';
+            try { const v = localStorage.getItem('marketPulseSpeed'); if (SPEEDS[v]) speed = v; } catch (e) {}
+            hooks.revealMs = SPEEDS[speed][0];
             const sel = document.createElement('select');
             sel.title = 'Chart speed';
             sel.className = 'bg-slate-850 text-slate-300 text-xs rounded-lg px-2 py-1 border border-slate-700/80 cursor-pointer';
             Object.keys(SPEEDS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = 'Speed: ' + k; sel.appendChild(o); });
-            sel.value = 'Slow';
-            sel.addEventListener('change', () => { window.mpRevealMs = SPEEDS[sel.value][0]; });
+            sel.value = speed;
+            sel.addEventListener('change', () => {
+                hooks.revealMs = SPEEDS[sel.value][0];
+                try { localStorage.setItem('marketPulseSpeed', sel.value); } catch (e) {}
+            });
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-850 hover:bg-slate-800 text-slate-300 border-slate-700/80';
@@ -2969,7 +3216,7 @@
         //    Crypto: Coinbase public feed (no key, 24/7)
         // ==========================================
         (function () {
-            const g = window.marketPulse, sel = document.getElementById('marketSelector');
+            const g = game, sel = document.getElementById('marketSelector');
             if (!g || !sel) return;
             const $ = (id) => document.getElementById(id);
             const LIST = [
@@ -3015,7 +3262,11 @@
             // Remove the stock-price key that older versions saved on this device
             try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
 
-            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, trade: null, clock: null, raf: 0 };
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, trade: null, clock: null, raf: 0 };
+            // Trades only open or close on a price from the live feed in the last few seconds,
+            // never on an old price while the feed is reconnecting
+            const FRESH_MS = 8000;
+            const fresh = () => S.last > 0 && Date.now() - S.lastAt < FRESH_MS && S.ws && S.ws.readyState === 1;
 
             const bucket = (ms) => Math.floor(ms / 60000) * 60;
             const tick = (price, ms, size) => {
@@ -3026,9 +3277,10 @@
                 } else if (!L || t > L.time) {
                     const o = L ? L.close : price;
                     c.push({ time: t, open: o, high: Math.max(o, price), low: Math.min(o, price), close: price, volume: size || 0 });
-                    if (c.length > MAX_KEEP) c.splice(0, c.length - MAX_KEEP);
+                    if (c.length > MAX_KEEP) { const cut = c.length - MAX_KEEP; c.splice(0, cut); if (S.trade) S.trade.absIdx -= cut; }
                 }
                 S.last = price;
+                S.lastAt = Date.now();
                 if (!S.raf) S.raf = requestAnimationFrame(() => { S.raf = 0; draw(); });
             };
 
@@ -3049,7 +3301,8 @@
                 } else {
                     view = c.slice(-WINDOW);
                 }
-                g.chart.setData(view.map((x, i) => ({ index: i, open: x.open, high: x.high, low: x.low, close: x.close, volume: Math.round(x.volume * 1000) / 1000 })), 2, meta);
+                meta.drawKey = 'live:' + S.id;
+                g.chart.setData(view.map((x, i) => ({ index: i, time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: Math.round(x.volume * 1000) / 1000 })), 2, meta);
                 const first = view[0].close, lastP = S.last || view[view.length - 1].close, pct = (lastP - first) / first * 100;
                 $('chartCurrentPrice').textContent = '$' + g.chart.formatPrice(lastP);
                 const ch = $('chartSetupChange');
@@ -3063,7 +3316,7 @@
             const connect = async () => {
                 const gen = ++S.gen;
                 disconnect(false);
-                S.candles = []; S.last = null;
+                S.candles = []; S.last = null; S.lastAt = 0;
                 setPill('Connecting', 'wait'); setNote('');
                 draw();
                 try {
@@ -3071,6 +3324,11 @@
                     if (gen !== S.gen) return;
                     S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
                     S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
+                    if (S.trade) { // the candle list was reloaded, so find the entry candle again
+                        let i = S.candles.length - 1;
+                        while (i > 0 && S.candles[i].time > S.trade.at) i--;
+                        S.trade.absIdx = Math.max(0, i);
+                    }
                     draw();
                 } catch (e) { if (gen === S.gen) return fail(); }
                 openSocket(gen, 'wss://ws-feed.exchange.coinbase.com',
@@ -3106,7 +3364,9 @@
 
             const fail = () => {
                 setPill('Offline', 'bad');
-                setNote('Live prices could not load. Check your internet connection. (Live prices work in the Market Pulse iPhone app; some web previews block outside data.)');
+                clearTimeout(S.retryTimer);
+                S.retryTimer = setTimeout(() => { if (S.on) connect(); }, 15000);
+                setNote('Live prices could not load. Check your internet connection. Some networks and web previews block live prices. The practice charts still work.');
             };
 
             // ---------- trading on live prices ----------
@@ -3118,31 +3378,44 @@
             const updateTradeUI = () => {
                 const t = S.trade; if (!t) return;
                 const left = Math.max(0, t.endsAt - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
-                $('horizonLabel').textContent = 'Closes in ' + m + ':' + String(s).padStart(2, '0');
+                $('horizonLabel').textContent = left > 0 ? 'Closes in ' + m + ':' + String(s).padStart(2, '0') : 'Closing...';
+                if (left <= 0 && lateCandle(t)) return finish();
+                if (!fresh()) { closeBtn.textContent = 'Waiting for the live price...'; closeBtn.disabled = true; return; }
+                closeBtn.disabled = false;
                 closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
+                // Keep the open trade saved at the latest price, so closing the app settles it there
+                g.savePendingTrade({ ...t.record, exitPrice: S.last });
                 if (left <= 0) finish();
             };
 
             const startTrade = (dir) => {
-                if (g.phase !== 'READY' || !S.last || !S.candles.length) return;
+                if (g.phase !== 'READY' || !S.candles.length) return;
+                if (!fresh()) { setNote('Waiting for a fresh live price before opening a trade.'); return; }
+                setNote('');
                 g.phase = 'ANIMATING';
                 g.sound.playClick();
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
-                S.trade = { dir, entry: S.last, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
+                S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
+                S.trade.record = { direction: dir, entryPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)' };
+                g.savePendingTrade({ ...S.trade.record, exitPrice: S.last });
                 closeBtn.classList.remove('hidden');
+                clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
                 draw();
             };
 
+            // If the app was asleep when time ran out, the price from that minute is used
+            const lateCandle = (t) => Date.now() - t.endsAt > 60000 && S.candles.find(x => x.time === bucket(t.endsAt));
             const finish = () => {
                 const t = S.trade; if (!t) return;
+                const late = lateCandle(t);
+                if (!late && !fresh()) return; // wait for a real price
                 clearInterval(S.clock); S.clock = null;
                 closeBtn.classList.add('hidden');
-                const exit = S.last, move = (exit - t.entry) / t.entry * 100, mins = Math.max(1, Math.round((Date.now() - (t.endsAt - HORIZON_MIN * 60000)) / 60000));
+                const exit = late ? late.close : S.last, move = (exit - t.entry) / t.entry * 100, mins = Math.max(1, Math.round((Math.min(Date.now(), t.endsAt) - (t.endsAt - HORIZON_MIN * 60000)) / 60000));
                 g.currentScenario = {
                     live: true,
                     asset: { symbol: S.label + ' (live)', decimals: 2 },
-                    rewardMultiplier: 1,
                     difficulty: g.difficulty,
                     pattern: {
                         name: 'Live ' + S.label + ' trade',
@@ -3166,6 +3439,11 @@
                 const changed = !S.on || S.kind !== kind || S.id !== id;
                 S.on = true; S.kind = kind; S.id = id; S.label = item ? item[3].split(' / ')[0] : id;
                 if (g.revealTimer) clearInterval(g.revealTimer);
+                if (S.trade) { // only an account reset gets here mid-trade: that trade is cancelled
+                    clearInterval(S.clock); S.clock = null; S.trade = null;
+                    closeBtn.classList.add('hidden');
+                    g.clearPendingTrade();
+                }
                 g.phase = 'READY';
                 if (g.balance < 10) return origLoad(); // shows the refill dialog
                 $('outcomeOverlay').classList.add('hidden');
@@ -3177,7 +3455,7 @@
                 $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
                 try { $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(S.candles.slice(-WINDOW), 14).toFixed(1); } catch (e) {}
                 g.hintUsedThisRound = false;
-                g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, rewardMultiplier: 1, difficulty: g.difficulty };
+                g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
                 g.chart.resize();
                 if (changed) connect(); else draw();
             };
@@ -3186,6 +3464,7 @@
                 if (!S.on) return;
                 S.on = false;
                 disconnect(true);
+                if (S.trade) g.clearPendingTrade();
                 clearInterval(S.clock); S.clock = null; S.trade = null;
                 closeBtn.classList.add('hidden');
                 pill.className = 'hidden';
@@ -3194,6 +3473,7 @@
             };
 
             g.loadNewScenario = function () {
+                if (hooks.hideExplain) hooks.hideExplain();
                 const v = String(g.marketCategory || '');
                 if (v.startsWith('LIVE:')) { const [, kind, id] = v.split(':'); return enter(kind, id); }
                 leave();
@@ -3216,7 +3496,7 @@
             // iOS fires gesture events for pinches, and dblclick for a double tap
             ['gesturestart', 'gesturechange', 'dblclick'].forEach(t => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
 
-            const g = window.marketPulse, $ = (id) => document.getElementById(id);
+            const g = game, $ = (id) => document.getElementById(id);
             const strip = $('toolStrip'), bar = $('chartBar'), wrap = $('chartWrapper');
             if (!g || !strip || !bar || !wrap) return;
 
