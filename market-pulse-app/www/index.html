@@ -1484,8 +1484,14 @@
                 // Fixed slot count so historical candles don't jump horizontally when future candles reveal
                 this.totalSlots = 56;
 
+                // Zoom: the part of the chart in view, in candle slots. Full view = all 56 slots.
+                this.minSpan = 12;
+                this.view = { start: 0, span: this.totalSlots };
+                this.onViewChange = null;
+
                 this.bindEvents();
                 this.bindDrawing();
+                this.bindZoom();
                 this.resize();
             }
 
@@ -1505,8 +1511,8 @@
                     const plotWidth = rect.width - padLeft - padRight;
 
                     if (this.mouseX >= padLeft && this.mouseX <= padLeft + plotWidth && this.candles.length > 0) {
-                        const slotWidth = plotWidth / this.totalSlots;
-                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth);
+                        const slotWidth = plotWidth / this.view.span;
+                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth + this.view.start);
                         this.hoverIndex = (idx >= 0 && idx < this.candles.length) ? idx : -1;
                     } else {
                         this.hoverIndex = -1;
@@ -1550,12 +1556,92 @@
                 this.height = height;
             }
 
+            isZoomed() { return this.view.span < this.totalSlots - 0.01; }
+
+            setView(start, span, redraw = true) {
+                span = Math.min(this.totalSlots, Math.max(this.minSpan, span));
+                start = Math.min(this.totalSlots - span, Math.max(0, start));
+                this.view = { start, span };
+                if (this.onViewChange) this.onViewChange(this.isZoomed());
+                if (redraw) this.render();
+            }
+
+            resetZoom(redraw = true) { this.setView(0, this.totalSlots, redraw); }
+
+            // Zoom by a factor, keeping the slot under screen x (CSS px) in place
+            zoomAt(factor, screenX) {
+                const L = this.layout;
+                if (!L) return;
+                const frac = Math.min(1, Math.max(0, (screenX - L.padLeft) / L.plotWidth));
+                const anchor = this.view.start + frac * this.view.span;
+                const span = Math.min(this.totalSlots, Math.max(this.minSpan, this.view.span / factor));
+                this.setView(anchor - frac * span, span);
+            }
+
+            bindZoom() {
+                const c = this.canvas;
+                const localX = (clientX) => clientX - c.getBoundingClientRect().left;
+
+                // Two fingers: pinch to zoom, move both fingers to slide along the chart
+                let pinch = null;
+                const mid = (t) => (t[0].clientX + t[1].clientX) / 2;
+                const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+                c.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 2 || !this.layout) return;
+                    this.draft = null; // a pinch never leaves half a drawing behind
+                    const L = this.layout, frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    pinch = { d0: dist(e.touches), span0: this.view.span, anchor: this.view.start + frac * this.view.span };
+                    this.hoverIndex = -1;
+                }, { passive: true });
+                c.addEventListener('touchmove', (e) => {
+                    if (!pinch || e.touches.length !== 2) return;
+                    e.preventDefault();
+                    const L = this.layout;
+                    const span = Math.min(this.totalSlots, Math.max(this.minSpan, pinch.span0 * pinch.d0 / dist(e.touches)));
+                    const frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    this.hoverIndex = -1;
+                    this.setView(pinch.anchor - frac * span, span);
+                }, { passive: false });
+                const endPinch = (e) => { if (e.touches.length < 2) pinch = null; };
+                c.addEventListener('touchend', endPinch);
+                c.addEventListener('touchcancel', endPinch);
+
+                // Mouse wheel or trackpad pinch zooms; sideways scroll slides
+                c.addEventListener('wheel', (e) => {
+                    if (!this.layout) return;
+                    const before = this.view.start + ':' + this.view.span;
+                    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+                        this.setView(this.view.start + e.deltaX / this.layout.slotWidth, this.view.span);
+                    } else {
+                        this.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), localX(e.clientX));
+                    }
+                    // Let the page scroll when the chart is already as far out as it goes
+                    if (before !== this.view.start + ':' + this.view.span) e.preventDefault();
+                }, { passive: false });
+
+                // Mouse drag slides a zoomed chart (cursor tool only, so drawing still works)
+                let drag = null;
+                c.addEventListener('mousedown', (e) => {
+                    if (this.tool !== 'cursor' || !this.isZoomed() || e.button !== 0) return;
+                    drag = { x: e.clientX, start: this.view.start };
+                    c.style.cursor = 'grabbing';
+                });
+                window.addEventListener('mousemove', (e) => {
+                    if (!drag || !this.layout) return;
+                    this.setView(drag.start - (e.clientX - drag.x) / this.layout.slotWidth, this.view.span);
+                });
+                window.addEventListener('mouseup', () => { if (drag) { drag = null; c.style.cursor = ''; } });
+
+                // Double-click or double-tap goes back to the whole chart
+                c.addEventListener('dblclick', () => this.resetZoom());
+            }
+
             bindDrawing() {
                 const toData = (e) => {
                     const L = this.layout;
                     if (!L || !this.candles.length) return null;
                     const r = this.canvas.getBoundingClientRect();
-                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5)));
+                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5 + L.start)));
                     const price = L.maxPrice - ((e.clientY - r.top - L.padTop) / L.priceHeight) * (L.maxPrice - L.minPrice);
                     return { idx, price };
                 };
@@ -1607,6 +1693,7 @@
                 const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
                 if (sig !== this._sig) {
                     this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.resetZoom(false);
                 } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
                     const shift = Math.round((candles[0].time - this._t0) / 60);
                     const move = (pt) => (pt ? { ...pt, idx: pt.idx - shift } : pt);
@@ -1706,7 +1793,11 @@
                 let maxPrice = -Infinity;
                 let maxVol = 0;
 
-                this.candles.forEach(c => {
+                // Scale prices to the candles in view, so zooming in shows more detail
+                const firstVis = Math.max(0, Math.floor(this.view.start));
+                const lastVis = Math.min(this.candles.length - 1, Math.ceil(this.view.start + this.view.span) - 1);
+                const inView = lastVis >= firstVis ? this.candles.slice(firstVis, lastVis + 1) : this.candles;
+                inView.forEach(c => {
                     if (c.low < minPrice) minPrice = c.low;
                     if (c.high > maxPrice) maxPrice = c.high;
                     if (c.volume > maxVol) maxVol = c.volume;
@@ -1726,9 +1817,10 @@
                     return padTop + priceHeight - ratio * priceHeight;
                 };
 
-                const slotWidth = plotWidth / this.totalSlots;
-                const indexToX = (i) => padLeft + (i + 0.5) * slotWidth;
-                this.layout = { padLeft, padTop, priceHeight, slotWidth, minPrice, maxPrice };
+                const slotWidth = plotWidth / this.view.span;
+                const viewStart = this.view.start;
+                const indexToX = (i) => padLeft + (i - viewStart + 0.5) * slotWidth;
+                this.layout = { padLeft, padTop, priceHeight, plotWidth, slotWidth, start: viewStart, minPrice, maxPrice };
 
                 // 1. Horizontal Grid & Price Axis Labels
                 ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
@@ -1750,8 +1842,14 @@
                     ctx.fillText(this.formatPrice(priceVal), w - padRight + 6, y + 4);
                 }
 
+                // Everything from here to the entry line stays inside the plot area when zoomed
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padLeft, 0, plotWidth, h);
+                ctx.clip();
+
                 // Vertical Decision Boundary Line (at candle 48)
-                const decisionX = padLeft + 48 * slotWidth;
+                const decisionX = padLeft + (48 - viewStart) * slotWidth;
                 ctx.save();
                 ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
                 ctx.setLineDash([4, 4]);
@@ -1954,6 +2052,8 @@
                     ctx.restore();
                 });
 
+                ctx.restore(); // end of the zoom clip
+
                 // 6. Active Trade Entry Line
                 if (this.meta.entryPrice !== undefined) {
                     const entryY = priceToY(this.meta.entryPrice);
@@ -2124,6 +2224,23 @@
                     this.chart.render();
                 });
 
+                // Zoom buttons in the chart's corner
+                const zoomBox = document.createElement('div');
+                zoomBox.className = 'absolute left-2 bottom-1.5 z-10 flex items-center gap-1';
+                const zb = 'w-7 h-6 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-sm font-semibold leading-none cursor-pointer';
+                zoomBox.innerHTML = `<button type="button" data-z="out" class="${zb}" aria-label="Zoom out">\u2212</button><button type="button" data-z="in" class="${zb}" aria-label="Zoom in">+</button><button type="button" data-z="fit" class="hidden h-6 px-2 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-semibold cursor-pointer" aria-label="Show the whole chart">Fit</button>`;
+                this.chart.canvas.parentElement.appendChild(zoomBox);
+                const fitBtn = zoomBox.querySelector('[data-z="fit"]');
+                zoomBox.addEventListener('click', (e) => {
+                    const z = e.target.closest('[data-z]');
+                    if (!z) return;
+                    this.sound.playClick();
+                    const L = this.chart.layout, centerX = L ? L.padLeft + L.plotWidth / 2 : 0;
+                    if (z.dataset.z === 'fit') this.chart.resetZoom();
+                    else this.chart.zoomAt(z.dataset.z === 'in' ? 1.5 : 1 / 1.5, centerX);
+                });
+                this.chart.onViewChange = (zoomed) => fitBtn.classList.toggle('hidden', !zoomed);
+
                 const strip = document.getElementById('toolStrip');
                 const cls = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition cursor-pointer';
                 const mk = (label, attrs) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; Object.entries(attrs || {}).forEach(([k, v]) => b.setAttribute(k, v)); strip.appendChild(b); return b; };
@@ -2149,7 +2266,7 @@
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
-                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'manipulation' : 'none';
+                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'pan-y' : 'none';
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
