@@ -624,6 +624,9 @@
     <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
 
     <script>
+    // Everything lives inside this function, so none of the game's code or data
+    // can be reached from the browser console.
+    (() => {
         /**
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
@@ -665,14 +668,14 @@
                 return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
             };
             const sign = (key, json) => hash(SALT + key + '|' + json + '|' + json.length);
-            // Saves from before checksums are trusted only on the first launch of this version.
-            // After that, an unsigned save is treated as edited.
+            // Set once this version has saved anything. Before that, an unsigned save is just
+            // left over from an older version and is dropped quietly. After that, it was edited.
             const FLAG = 'marketPulseStoreV2';
-            let legacyAllowed = true;
-            try { legacyAllowed = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
+            let firstLaunch = true;
+            try { firstLaunch = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
             let tamperNoticeShown = false;
             const noticeTamper = () => {
-                if (tamperNoticeShown) return;
+                if (tamperNoticeShown || firstLaunch) return;
                 tamperNoticeShown = true;
                 setTimeout(() => {
                     const c = document.getElementById('toastContainer');
@@ -684,6 +687,7 @@
                     setTimeout(() => d.remove(), 5000);
                 }, 800);
             };
+            const drop = (key) => { noticeTamper(); try { localStorage.removeItem(key); } catch (e) {} return null; };
             return {
                 set(key, value) {
                     try {
@@ -692,35 +696,19 @@
                         localStorage.setItem(FLAG, '1');
                     } catch (e) {}
                 },
-                // Returns the saved value, or null if it is missing or was edited.
-                // Saves from older versions (no checksum) are accepted once and signed.
-                get(key, opts = {}) {
+                // Returns the saved value, or null if it is missing, unsigned or was edited
+                get(key) {
                     let raw = null;
                     try { raw = localStorage.getItem(key); } catch (e) { return null; }
                     if (raw == null) return null;
-                    let outer;
-                    try { outer = JSON.parse(raw); } catch (e) { noticeTamper(); return null; }
-                    if (outer && outer.v === 2 && typeof outer.d === 'string') {
-                        let value = null;
-                        try { value = JSON.parse(outer.d); } catch (e) {}
-                        if (outer.s === sign(key, outer.d) && value !== null) return value;
-                        noticeTamper();
-                        if (opts.allowTampered && value && typeof value === 'object') return { ...value, tampered: true };
-                        try { localStorage.removeItem(key); } catch (e) {}
-                        return null;
-                    }
-                    // Older unsigned save: keep it and sign it from now on (first launch only)
-                    if (outer === null || typeof outer !== 'object' && typeof outer !== 'number') return null;
-                    if (!legacyAllowed) {
-                        noticeTamper();
-                        if (opts.allowTampered && typeof outer === 'object') return { ...outer, tampered: true };
-                        try { localStorage.removeItem(key); } catch (e) {}
-                        return null;
-                    }
-                    this.set(key, outer);
-                    return outer;
+                    let outer = null;
+                    try { outer = JSON.parse(raw); } catch (e) {}
+                    if (!outer || outer.v !== 2 || typeof outer.d !== 'string' || outer.s !== sign(key, outer.d)) return drop(key);
+                    try { return JSON.parse(outer.d); } catch (e) { return drop(key); }
                 },
-                remove(key) { try { localStorage.removeItem(key); } catch (e) {} }
+                remove(key) { try { localStorage.removeItem(key); } catch (e) {} },
+                // A one-way label, so a saved chart doesn't spell out its pattern
+                tag(str) { return hash(SALT + 'tag|' + str); }
             };
         })();
 
@@ -1525,8 +1513,14 @@
                 // Fixed slot count so historical candles don't jump horizontally when future candles reveal
                 this.totalSlots = 56;
 
+                // Zoom: the part of the chart in view, in candle slots. Full view = all 56 slots.
+                this.minSpan = 12;
+                this.view = { start: 0, span: this.totalSlots };
+                this.onViewChange = null;
+
                 this.bindEvents();
                 this.bindDrawing();
+                this.bindZoom();
                 this.resize();
             }
 
@@ -1546,8 +1540,8 @@
                     const plotWidth = rect.width - padLeft - padRight;
 
                     if (this.mouseX >= padLeft && this.mouseX <= padLeft + plotWidth && this.candles.length > 0) {
-                        const slotWidth = plotWidth / this.totalSlots;
-                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth);
+                        const slotWidth = plotWidth / this.view.span;
+                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth + this.view.start);
                         this.hoverIndex = (idx >= 0 && idx < this.candles.length) ? idx : -1;
                     } else {
                         this.hoverIndex = -1;
@@ -1591,34 +1585,118 @@
                 this.height = height;
             }
 
+            isZoomed() { return this.view.span < this.totalSlots - 0.01; }
+
+            setView(start, span, redraw = true) {
+                span = Math.min(this.totalSlots, Math.max(this.minSpan, span));
+                start = Math.min(this.totalSlots - span, Math.max(0, start));
+                this.view = { start, span };
+                if (this.onViewChange) this.onViewChange(this.isZoomed());
+                if (redraw) this.render();
+            }
+
+            resetZoom(redraw = true) { this.setView(0, this.totalSlots, redraw); }
+
+            // Keep the zoom level but slide to the right edge, where new candles appear
+            showLatest() { if (this.isZoomed()) this.setView(this.totalSlots - this.view.span, this.view.span, false); }
+
+            // Zoom by a factor, keeping the slot under screen x (CSS px) in place
+            zoomAt(factor, screenX) {
+                const L = this.layout;
+                if (!L) return;
+                const frac = Math.min(1, Math.max(0, (screenX - L.padLeft) / L.plotWidth));
+                const anchor = this.view.start + frac * this.view.span;
+                const span = Math.min(this.totalSlots, Math.max(this.minSpan, this.view.span / factor));
+                this.setView(anchor - frac * span, span);
+            }
+
+            bindZoom() {
+                const c = this.canvas;
+                const localX = (clientX) => clientX - c.getBoundingClientRect().left;
+
+                // Two fingers: pinch to zoom, move both fingers to slide along the chart
+                let pinch = null;
+                const mid = (t) => (t[0].clientX + t[1].clientX) / 2;
+                const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+                c.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 2 || !this.layout) return;
+                    this.draft = null; // a pinch never leaves half a drawing behind
+                    const L = this.layout, frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    pinch = { d0: dist(e.touches), span0: this.view.span, anchor: this.view.start + frac * this.view.span };
+                    this.hoverIndex = -1;
+                }, { passive: true });
+                c.addEventListener('touchmove', (e) => {
+                    if (!pinch || e.touches.length !== 2) return;
+                    e.preventDefault();
+                    const L = this.layout;
+                    const span = Math.min(this.totalSlots, Math.max(this.minSpan, pinch.span0 * pinch.d0 / dist(e.touches)));
+                    const frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    this.hoverIndex = -1;
+                    this.setView(pinch.anchor - frac * span, span);
+                }, { passive: false });
+                const endPinch = (e) => { if (e.touches.length < 2) pinch = null; };
+                c.addEventListener('touchend', endPinch);
+                c.addEventListener('touchcancel', endPinch);
+
+                // Mouse wheel or trackpad pinch zooms; sideways scroll slides
+                c.addEventListener('wheel', (e) => {
+                    if (!this.layout) return;
+                    const before = this.view.start + ':' + this.view.span;
+                    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+                        this.setView(this.view.start + e.deltaX / this.layout.slotWidth, this.view.span);
+                    } else {
+                        this.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), localX(e.clientX));
+                    }
+                    // Let the page scroll when the chart is already as far out as it goes
+                    if (before !== this.view.start + ':' + this.view.span) e.preventDefault();
+                }, { passive: false });
+
+                // Mouse drag slides a zoomed chart (cursor tool only, so drawing still works)
+                let drag = null;
+                c.addEventListener('mousedown', (e) => {
+                    if (this.tool !== 'cursor' || !this.isZoomed() || e.button !== 0) return;
+                    drag = { x: e.clientX, start: this.view.start };
+                    c.style.cursor = 'grabbing';
+                });
+                window.addEventListener('mousemove', (e) => {
+                    if (!drag || !this.layout) return;
+                    this.setView(drag.start - (e.clientX - drag.x) / this.layout.slotWidth, this.view.span);
+                });
+                window.addEventListener('mouseup', () => { if (drag) { drag = null; c.style.cursor = ''; } });
+
+                // Double-click or double-tap goes back to the whole chart
+                c.addEventListener('dblclick', () => { if (this.tool === 'cursor') this.resetZoom(); });
+            }
+
             bindDrawing() {
                 const toData = (e) => {
                     const L = this.layout;
                     if (!L || !this.candles.length) return null;
                     const r = this.canvas.getBoundingClientRect();
-                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5)));
+                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5 + L.start)));
                     const price = L.maxPrice - ((e.clientY - r.top - L.padTop) / L.priceHeight) * (L.maxPrice - L.minPrice);
                     return { idx, price };
                 };
                 this.canvas.addEventListener('pointerdown', (e) => {
-                    if (this.tool === 'cursor') return;
+                    if (this.tool === 'cursor' || !e.isPrimary) return;
                     const p = toData(e);
                     if (!p) return;
                     e.preventDefault();
-                    if (this.tool === 'hline') { this.drawings.push({ type: 'hline', a: p }); this.render(); return; }
+                    if (this.tool === 'hline') { this.draft = { type: 'hline', a: p }; this.render(); return; }
                     this.draft = { type: this.tool, a: p, b: p };
                     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                 });
                 this.canvas.addEventListener('pointermove', (e) => {
                     if (!this.draft) return;
                     const p = toData(e);
-                    if (p) { this.draft.b = p; this.render(); }
+                    if (p) { if (this.draft.type === 'hline') this.draft.a = p; else this.draft.b = p; this.render(); }
                 });
                 const end = () => {
                     if (!this.draft) return;
                     const d = this.draft;
                     this.draft = null;
-                    if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
+                    if (d.type === 'hline') this.drawings.push({ type: 'hline', a: d.a });
+                    else if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
                     this.render();
                 };
                 this.canvas.addEventListener('pointerup', end);
@@ -1648,6 +1726,7 @@
                 const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
                 if (sig !== this._sig) {
                     this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.resetZoom(false);
                 } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
                     const shift = Math.round((candles[0].time - this._t0) / 60);
                     const move = (pt) => (pt ? { ...pt, idx: pt.idx - shift } : pt);
@@ -1747,11 +1826,20 @@
                 let maxPrice = -Infinity;
                 let maxVol = 0;
 
-                this.candles.forEach(c => {
+                // Scale prices to the candles in view, so zooming in shows more detail
+                const firstVis = Math.max(0, Math.floor(this.view.start));
+                const lastVis = Math.min(this.candles.length - 1, Math.ceil(this.view.start + this.view.span) - 1);
+                const inView = lastVis >= firstVis ? this.candles.slice(firstVis, lastVis + 1) : this.candles;
+                inView.forEach(c => {
                     if (c.low < minPrice) minPrice = c.low;
                     if (c.high > maxPrice) maxPrice = c.high;
                     if (c.volume > maxVol) maxVol = c.volume;
                 });
+
+                if (this.meta.entryPrice !== undefined) {
+                    minPrice = Math.min(minPrice, this.meta.entryPrice);
+                    maxPrice = Math.max(maxPrice, this.meta.entryPrice);
+                }
 
                 if (this.showHint && this.meta.keyLevel) {
                     minPrice = Math.min(minPrice, this.meta.keyLevel);
@@ -1767,9 +1855,10 @@
                     return padTop + priceHeight - ratio * priceHeight;
                 };
 
-                const slotWidth = plotWidth / this.totalSlots;
-                const indexToX = (i) => padLeft + (i + 0.5) * slotWidth;
-                this.layout = { padLeft, padTop, priceHeight, slotWidth, minPrice, maxPrice };
+                const slotWidth = plotWidth / this.view.span;
+                const viewStart = this.view.start;
+                const indexToX = (i) => padLeft + (i - viewStart + 0.5) * slotWidth;
+                this.layout = { padLeft, padTop, priceHeight, plotWidth, slotWidth, start: viewStart, minPrice, maxPrice };
 
                 // 1. Horizontal Grid & Price Axis Labels
                 ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
@@ -1791,8 +1880,14 @@
                     ctx.fillText(this.formatPrice(priceVal), w - padRight + 6, y + 4);
                 }
 
+                // Everything from here to the entry line stays inside the plot area when zoomed
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padLeft, 0, plotWidth, h);
+                ctx.clip();
+
                 // Vertical Decision Boundary Line (at candle 48)
-                const decisionX = padLeft + 48 * slotWidth;
+                const decisionX = padLeft + (48 - viewStart) * slotWidth;
                 ctx.save();
                 ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
                 ctx.setLineDash([4, 4]);
@@ -1962,8 +2057,7 @@
                     if (d.type === 'hline') {
                         ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6, 4]);
                         ctx.beginPath(); ctx.moveTo(padLeft, ay); ctx.lineTo(rightX, ay); ctx.stroke();
-                        ctx.setLineDash([]); ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
-                        tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                        // its price tag goes on the axis, drawn after the clip below
                     } else if (d.type === 'fvgbox') {
                         const x = Math.min(ax, bx), y = Math.min(ay, by);
                         ctx.fillStyle = 'rgba(251,191,36,0.18)'; ctx.strokeStyle = '#fbbf24';
@@ -1995,6 +2089,16 @@
                     ctx.restore();
                 });
 
+                ctx.restore(); // end of the zoom clip
+
+                // Level tool price tags on the right axis (only for levels inside the price area)
+                [...this.drawings, ...(this.draft ? [this.draft] : [])].filter(d => d.type === 'hline').forEach(d => {
+                    const ay = priceToY(d.a.price);
+                    if (ay < padTop || ay > padTop + priceHeight) return;
+                    ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
+                    tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                });
+
                 // 6. Active Trade Entry Line
                 if (this.meta.entryPrice !== undefined) {
                     const entryY = priceToY(this.meta.entryPrice);
@@ -2019,7 +2123,7 @@
 
                 // 7. Current Price Tag on Right Axis
                 const latestCandle = this.candles[this.candles.length - 1];
-                const lastY = priceToY(latestCandle.close);
+                const lastY = Math.min(padTop + priceHeight, Math.max(padTop, priceToY(latestCandle.close)));
                 const lastIsUp = latestCandle.close >= latestCandle.open;
 
                 ctx.save();
@@ -2091,6 +2195,7 @@
 
                 this.restoreAccount();
                 this.settlePendingTrade();
+                this.firstLoad = true;
                 this.initUI();
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
@@ -2164,6 +2269,23 @@
                     this.chart.render();
                 });
 
+                // Zoom buttons in the chart's corner
+                const zoomBox = document.createElement('div');
+                zoomBox.className = 'absolute left-2 bottom-1.5 z-10 flex items-center gap-1';
+                const zb = 'w-7 h-6 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-sm font-semibold leading-none cursor-pointer';
+                zoomBox.innerHTML = `<button type="button" data-z="out" class="${zb}" aria-label="Zoom out">\u2212</button><button type="button" data-z="in" class="${zb}" aria-label="Zoom in">+</button><button type="button" data-z="fit" class="hidden h-6 px-2 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-semibold cursor-pointer" aria-label="Show the whole chart">Fit</button>`;
+                this.chart.canvas.parentElement.appendChild(zoomBox);
+                const fitBtn = zoomBox.querySelector('[data-z="fit"]');
+                zoomBox.addEventListener('click', (e) => {
+                    const z = e.target.closest('[data-z]');
+                    if (!z) return;
+                    this.sound.playClick();
+                    const L = this.chart.layout, centerX = L ? L.padLeft + L.plotWidth / 2 : 0;
+                    if (z.dataset.z === 'fit') this.chart.resetZoom();
+                    else this.chart.zoomAt(z.dataset.z === 'in' ? 1.5 : 1 / 1.5, centerX);
+                });
+                this.chart.onViewChange = (zoomed) => fitBtn.classList.toggle('hidden', !zoomed);
+
                 const strip = document.getElementById('toolStrip');
                 const cls = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition cursor-pointer';
                 const mk = (label, attrs) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; Object.entries(attrs || {}).forEach(([k, v]) => b.setAttribute(k, v)); strip.appendChild(b); return b; };
@@ -2189,7 +2311,7 @@
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
-                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'manipulation' : 'none';
+                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'pan-y' : 'none';
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
@@ -2438,82 +2560,119 @@
             }
 
             // Keep the practice account on this device between visits
-            saveAccount() {
-                SecureStore.set('marketPulseAccount', {
+            accountState() {
+                return {
                     balance: this.balance, wins: this.wins, losses: this.losses,
                     streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50)
-                });
+                };
+            }
+
+            applyAccountState(a) {
+                this.balance = a.balance;
+                this.wins = a.wins;
+                this.losses = a.losses;
+                this.streak = a.streak;
+                this.bestStreak = a.bestStreak;
+                this.tradeHistory = a.tradeHistory;
+            }
+
+            static cleanAccount(a) {
+                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return null;
+                const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+                const out = { balance: a.balance, wins: n(a.wins), losses: n(a.losses), streak: n(a.streak), bestStreak: n(a.bestStreak) };
+                out.bestStreak = Math.max(out.bestStreak, out.streak);
+                out.tradeHistory = (Array.isArray(a.tradeHistory) ? a.tradeHistory : []).filter(t => t && typeof t === 'object'
+                    && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                return out;
+            }
+
+            // Works out a trade's result and the account after it, without changing anything
+            static settle(state, t) {
+                const rawMovePct = (t.exitPrice - t.entryPrice) / t.entryPrice;
+                const directionalMovePct = t.direction === 'UP' ? rawMovePct : -rawMovePct;
+                // Return = price move x leverage. Loss is capped at the stake (isolated margin).
+                const effectiveReturnPct = directionalMovePct * t.leverage;
+                const allocatedCapital = state.balance * t.allocationPct;
+                const pnl = Math.max(-allocatedCapital, allocatedCapital * effectiveReturnPct);
+                const isWin = pnl > 0;
+                const streak = isWin ? state.streak + 1 : 0;
+                const next = {
+                    balance: Math.max(0, state.balance + pnl),
+                    wins: state.wins + (isWin ? 1 : 0),
+                    losses: state.losses + (isWin ? 0 : 1),
+                    streak,
+                    bestStreak: Math.max(state.bestStreak, streak),
+                    tradeHistory: [{
+                        symbol: t.symbol, direction: t.direction, leverage: t.leverage, difficulty: t.difficulty,
+                        movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
+                    }, ...state.tradeHistory].slice(0, 50)
+                };
+                return { next, rawMovePct, effectiveReturnPct, pnl, isWin };
+            }
+
+            saveAccount(state = this.accountState()) {
+                SecureStore.set('marketPulseAccount', state);
             }
 
             restoreAccount() {
-                const a = SecureStore.get('marketPulseAccount');
-                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return;
-                this.balance = a.balance;
-                ['wins', 'losses', 'streak', 'bestStreak'].forEach(k => { if (Number.isInteger(a[k]) && a[k] >= 0) this[k] = a[k]; });
-                if (this.bestStreak < this.streak) this.bestStreak = this.streak;
-                if (Array.isArray(a.tradeHistory)) {
-                    this.tradeHistory = a.tradeHistory.filter(t => t && typeof t === 'object'
-                        && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
-                }
+                const a = MarketPulseGame.cleanAccount(SecureStore.get('marketPulseAccount'));
+                if (a) this.applyAccountState(a);
             }
 
-            // A trade is recorded the moment it is placed. If the app closes before the result
-            // shows, it is settled on the next launch, so a refresh can't erase a loss.
+            // When a trade is placed, the account is saved as it will be afterwards, before any
+            // candle is shown: practice charts save the real result, live trades count the stake
+            // as lost until they close. A refresh, or deleting saved data, can't undo a loss.
+            // The pending record lets the next launch settle an interrupted trade properly.
+            beginTrade(trade, provisionalExit) {
+                const pre = this.accountState();
+                this.savePendingTrade({ pre, trade });
+                this.saveAccount(MarketPulseGame.settle(pre, { ...trade, exitPrice: provisionalExit }).next);
+                return pre;
+            }
             savePendingTrade(p) { SecureStore.set('marketPulsePendingTrade', p); }
             clearPendingTrade() { SecureStore.remove('marketPulsePendingTrade'); }
 
             settlePendingTrade() {
-                const p = SecureStore.get('marketPulsePendingTrade', { allowTampered: true });
+                const p = SecureStore.get('marketPulsePendingTrade');
                 this.clearPendingTrade();
-                if (!p) return;
-                const valid = (p.direction === 'UP' || p.direction === 'DOWN') && p.entryPrice > 0 && p.exitPrice > 0
-                    && p.allocationPct > 0 && p.allocationPct <= 1 && [1, 2, 5].includes(p.leverage);
-                if (!valid || p.tampered) {
-                    // Someone edited an open trade. Count it as a full loss of the stake.
-                    const pct = p.allocationPct > 0 && p.allocationPct <= 1 ? p.allocationPct : 1;
-                    p.direction = 'UP'; p.entryPrice = 1; p.exitPrice = 0.0001; p.allocationPct = pct; p.leverage = 5;
-                }
-                const raw = (p.exitPrice - p.entryPrice) / p.entryPrice;
-                const dirMove = p.direction === 'UP' ? raw : -raw;
-                const alloc = this.balance * p.allocationPct;
-                const pnl = Math.max(-alloc, alloc * dirMove * p.leverage);
-                const isWin = pnl > 0;
-                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(p.difficulty) ? p.difficulty : 'MEDIUM';
-                this.balance = Math.max(0, this.balance + pnl);
-                if (isWin) {
-                    this.wins++;
-                    this.streak++;
-                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
-                } else {
-                    this.losses++;
-                    this.streak = 0;
-                }
-                this.tradeHistory.unshift({
-                    symbol: String(p.symbol || 'Trade').slice(0, 24), direction: p.direction, leverage: p.leverage, difficulty,
-                    movePct: raw * 100, pnl, isWin, patternName: 'Settled after the app closed'
+                if (!p || !p.trade) return;
+                const t = p.trade, pre = MarketPulseGame.cleanAccount(p.pre);
+                const valid = pre && (t.direction === 'UP' || t.direction === 'DOWN') && t.entryPrice > 0 && t.exitPrice > 0
+                    && t.allocationPct > 0 && t.allocationPct <= 1 && [1, 2, 5].includes(t.leverage);
+                if (!valid) return; // the saved account already holds the safe result
+                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(t.difficulty) ? t.difficulty : 'MEDIUM';
+                const r = MarketPulseGame.settle(pre, {
+                    ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
-                this.achievements.recordTradeOutcome({ isWin, balance: this.balance, streak: this.streak, allocationPct: p.allocationPct, leverage: p.leverage, difficulty, usedHint: true });
+                this.applyAccountState(r.next);
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true });
                 this.saveAccount();
                 this.clearOpenChart();
             }
 
-            // The open practice chart is saved so a refresh shows the same chart.
-            // The only way past a chart is to trade it or press Skip.
+            // The open practice chart is saved so a refresh shows the same chart instead of a
+            // free new one. Its pattern is stored only as a one-way tag, so it can't be read.
             saveOpenChart(scenario) {
-                SecureStore.set('marketPulseOpenChart', { market: this.marketCategory, scenario });
+                const { asset, pattern, ...rest } = scenario;
+                SecureStore.set('marketPulseOpenChart', {
+                    market: this.marketCategory,
+                    scenario: { ...rest, symbol: asset.symbol, pk: SecureStore.tag(pattern.id + '|' + scenario.historyCandles[0].open) }
+                });
             }
             clearOpenChart() { SecureStore.remove('marketPulseOpenChart'); }
             takeOpenChart() {
                 const saved = SecureStore.get('marketPulseOpenChart');
                 if (!saved || !saved.scenario) return null;
                 const sc = saved.scenario, gen = this.generator;
-                const asset = Object.values(gen.assets).flat().find(a => sc.asset && a.symbol === sc.asset.symbol);
-                const pattern = gen.patterns.find(p => sc.pattern && p.id === sc.pattern.id);
                 const okCandles = Array.isArray(sc.historyCandles) && sc.historyCandles.length >= 20
                     && sc.historyCandles.every(c => c && [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite));
-                if (!asset || !pattern || !okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
+                if (!okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
                 if (!['MIX', 'TECH', 'CRYPTO', 'FOREX'].includes(saved.market)) return null;
-                return { market: saved.market, scenario: { ...sc, asset, pattern } };
+                const asset = Object.values(gen.assets).flat().find(a => a.symbol === sc.symbol);
+                const pattern = gen.patterns.find(p => SecureStore.tag(p.id + '|' + sc.historyCandles[0].open) === sc.pk);
+                if (!asset || !pattern) return null;
+                const { symbol, pk, ...rest } = sc;
+                return { market: saved.market, scenario: { ...rest, asset, pattern } };
             }
 
             resetAccount() {
@@ -2554,7 +2713,8 @@
                 }
 
                 // Reuse the chart that was open before a refresh, if there is one
-                const reopened = this.takeOpenChart();
+                const reopened = this.firstLoad ? this.takeOpenChart() : null;
+                this.firstLoad = false;
                 if (reopened) {
                     this.currentScenario = reopened.scenario;
                     if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
@@ -2585,7 +2745,7 @@
 
                 document.getElementById('chartTicker').textContent = asset.symbol;
                 document.getElementById('chartTimeframe').textContent = timeframe;
-                document.getElementById('chartCurrentPrice').textContent = '$' + this.chart.formatPrice(latestClose);
+                document.getElementById('chartCurrentPrice').textContent = '$' + Number(latestClose).toLocaleString('en-US', { minimumFractionDigits: asset.decimals, maximumFractionDigits: asset.decimals });
 
                 const changeEl = document.getElementById('chartSetupChange');
                 changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
@@ -2621,15 +2781,17 @@
                 const futureCandles = this.generator.generateOutcome(this.currentScenario);
 
                 this.clearOpenChart();
-                this.savePendingTrade({
-                    direction, entryPrice, exitPrice: futureCandles[futureCandles.length - 1].close,
-                    allocationPct: this.allocationPct, leverage: this.leverage, difficulty: this.difficulty, symbol: asset.symbol
-                });
+                const finalClose = futureCandles[futureCandles.length - 1].close;
+                this.beginTrade({
+                    direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty: this.difficulty, symbol: asset.symbol, patternName: pattern.name
+                }, finalClose);
 
                 const visibleCandles = [...historyCandles];
                 let step = 0;
 
-                // Show entry line immediately
+                // Show entry line immediately, with the newest candles in view
+                this.chart.showLatest();
                 this.chart.setData(visibleCandles, asset.decimals, {
                     keyLevel,
                     keyLevelType: pattern.keyLevelType,
@@ -2668,30 +2830,13 @@
                 this.phase = 'RESULT';
                 const { asset, pattern, difficulty } = this.currentScenario;
 
-                const rawMovePct = (exitPrice - entryPrice) / entryPrice;
-                const directionalMovePct = direction === 'UP' ? rawMovePct : -rawMovePct;
-
-                // Return = price move x leverage, the same math as live mode. 1x really is 1x.
-                const effectiveReturnPct = directionalMovePct * this.leverage;
-                const allocatedCapital = this.balance * this.allocationPct;
-
-                // Cap maximum loss to allocated margin (isolated margin protection)
-                const rawPnl = allocatedCapital * effectiveReturnPct;
-                const pnl = Math.max(-allocatedCapital, rawPnl);
-
-                const isWin = pnl > 0;
-                this.balance = Math.max(0, this.balance + pnl);
-
-                if (isWin) {
-                    this.wins++;
-                    this.streak++;
-                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
-                    this.sound.playWin();
-                } else {
-                    this.losses++;
-                    this.streak = 0;
-                    this.sound.playLoss();
-                }
+                const r = MarketPulseGame.settle(this.accountState(), {
+                    direction, entryPrice, exitPrice, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty, symbol: asset.symbol, patternName: pattern.name
+                });
+                const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
+                this.applyAccountState(r.next);
+                if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
                 // Evaluate achievements
                 this.achievements.recordTradeOutcome({
@@ -2705,18 +2850,6 @@
                 });
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
-
-                // Record in history
-                this.tradeHistory.unshift({
-                    symbol: asset.symbol,
-                    direction,
-                    leverage: this.leverage,
-                    difficulty,
-                    movePct: rawMovePct * 100,
-                    pnl,
-                    isWin,
-                    patternName: pattern.name
-                });
 
                 this.updateHUD(); // saves the account
                 this.clearPendingTrade();
@@ -3464,7 +3597,7 @@
                 closeBtn.disabled = false;
                 closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
                 // Keep the open trade saved at the latest price, so closing the app settles it there
-                g.savePendingTrade({ ...t.record, exitPrice: S.last });
+                g.savePendingTrade({ pre: t.pre, trade: { ...t.record, exitPrice: S.last } });
                 if (left <= 0) finish();
             };
 
@@ -3476,11 +3609,12 @@
                 g.sound.playClick();
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
                 S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
-                S.trade.record = { direction: dir, entryPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)' };
-                g.savePendingTrade({ ...S.trade.record, exitPrice: S.last });
+                S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
+                S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
+                g.chart.showLatest();
                 draw();
             };
 
@@ -3669,6 +3803,7 @@
             }
         })();
         };
+    })();
     </script>
 </body>
 </html>
