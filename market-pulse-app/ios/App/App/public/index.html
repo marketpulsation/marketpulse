@@ -2,9 +2,9 @@
 <html lang="en" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Market Pulse — Interactive Trading Simulator</title>
-    <meta name="claude:search" content="A practice stock trading simulator where you buy and sell with virtual money and react to market moves. It has hints, achievements that save in your browser, and sound effects. Dark, dashboard-style look similar to a paper trading app. The chart marks fair value gaps automatically and has drawing tools: FVG box, trend line, price level, Fibonacci retracement and a measure ruler. A Trading Academy has chart-reading lessons, XP ranks plus a trade journal with notes, tags, chart snapshots and win-rate patterns. Beginners get a how-to-play guide and a plain-English explain-this-chart button. The chart speed is adjustable and a replay shows the recent candles forming one at a time.">
+    <meta name="claude:search" content="A practice stock trading simulator where you buy and sell with virtual money and react to market moves. It has hints, achievements that save in your browser, and sound effects. Dark, dashboard-style look similar to a paper trading app. The chart marks fair value gaps automatically and has drawing tools: FVG box, trend line, price level, Fibonacci retracement and a measure ruler. A Trading Academy has chart-reading lessons, XP ranks plus a trade journal with notes, tags, chart snapshots and win-rate patterns. Beginners get a how-to-play guide and a plain-English explain-this-chart button. The chart speed is adjustable and a replay shows the recent candles forming one at a time. A live mode follows real crypto and stock prices with practice money.">
     <link rel="stylesheet" href="assets/tailwind.css">
     <link rel="stylesheet" href="assets/fonts.css">
     <!-- Tone.js for subtle crisp trading UI sound effects -->
@@ -103,9 +103,110 @@
         .animate-toast-out {
             animation: toastFadeOut 0.28s ease-in forwards;
         }
+
+        /* Phones: stats in one row, buttons on their own full-width row */
+        @media (max-width: 639px) {
+            #hudBar { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 6px; overflow: visible; padding-bottom: 0; }
+            #hudBar > div { min-width: 0; padding-left: 8px; padding-right: 6px; white-space: nowrap; }
+            #hudBar > div:last-child { grid-column: 1 / -1; padding: 0; flex-wrap: wrap; }
+            #hudBestStreak { font-size: 10px; }
+        }
+
+        /* No double-tap, pinch or tap-into-a-text-box zoom: iOS could zoom in and get stuck */
+        html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        html, body, body * { touch-action: manipulation; }
+        button, header, #chartBar, #chartWrapper, #tradeDock { -webkit-user-select: none; user-select: none; }
+        @media (pointer: coarse) { input, textarea { font-size: 16px !important; } }
+
+        /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
+        :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
+        #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
+        @media (max-width: 639px) {
+            #btnNextChart > span:last-child { display: none; } /* no space bar on a phone */
+            /* keep content clear of the clock and Dynamic Island */
+            body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--sat); background: #0f172a; z-index: 40; }
+            header { position: static !important; padding-top: var(--sat); }
+            header > div { padding-top: 8px !important; padding-bottom: 8px !important; gap: 8px !important; }
+            header > div > div:first-child { width: 100%; flex-wrap: nowrap !important; justify-content: space-between; }
+            header h1 { white-space: nowrap; font-size: 15px; }
+            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
+            #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
+
+            main { padding-top: 8px !important; padding-bottom: 12px !important; }
+            #appFooter { padding-bottom: calc(var(--dockH, 130px) + 16px); }
+            main > section { gap: 8px !important; }
+            #chartBar { padding: 8px 10px !important; row-gap: 8px; }
+            #chartBar > div:first-child { width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+            #chartBar > div:first-child > div:nth-child(2), #chartTimeframe { display: none; }
+            #chartTicker { white-space: nowrap; }
+            #chartDiffBadge:has(+ span:not(.hidden)) { display: none; }
+            #mpToolsBtn { display: inline-block; }
+            #mpToolsPanel.open { display: flex; flex-direction: column; gap: 8px; background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 10px; }
+            #mpToolsRow { display: flex; flex-wrap: wrap; gap: 6px; }
+            #chartWrapper { flex: none; min-height: 0 !important; height: var(--chartH, 320px); }
+
+            #tradeDock { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 8px 12px calc(8px + var(--sab)); background: #0f172a; border-top: 1px solid #1e293b; }
+            #tradeDock .btn-long, #tradeDock .btn-short { padding-top: 13px; padding-bottom: 13px; }
+            #tradeDock .btn-long > span, #tradeDock .btn-short > span { display: none; }
+            #tradeDock #mpDockBtns > div { margin-bottom: 0; }
+            #mpDockTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+            #mpDockTop #btnSkipSetup { width: auto; white-space: nowrap; }
+            #mpDockSize { white-space: nowrap; font-size: 12px; padding: 8px 0; color: #cbd5e1; font-weight: 600; }
+            #mpDockSize u { color: #818cf8; text-underline-offset: 3px; margin-left: 6px; }
+
+            /* Result card slides up over the dock so "Next" sits under the thumb */
+            #outcomeOverlay { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 35; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(14px + var(--sab)) !important; max-height: 72vh; overflow-y: auto; }
+            #toastContainer { top: calc(var(--sat) + 8px); bottom: auto !important; left: 0; right: 0 !important; margin: 0 auto; }
+        }
+        /* Market Pulse Pro: small tag on Pro-only controls while they are locked */
+        html[data-pro="locked"] [data-pro]::after, .mp-pro-tag {
+            content: 'PRO'; display: inline-block; margin-left: 5px; padding: 1px 4px; border-radius: 4px;
+            font: 700 8.5px/1.3 'JetBrains Mono', monospace; letter-spacing: .04em; vertical-align: 1px;
+            color: #6ee7b7; background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .35);
+        }
+        #mpPaywall .mp-pw-card { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
+        @media (max-width: 639px) {
+            .mp-rank, .mp-go { display: none; }
+            #mpProBtn { padding-left: 9px; padding-right: 9px; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+    <!-- START-UP ANIMATION (about 2 seconds, tap to skip) -->
+    <style>
+        #mpSplash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #090d16; cursor: pointer; animation: mpOut .35s ease-in 2s forwards; }
+        #mpSplash svg { width: min(230px, 60vw); height: auto; overflow: visible; }
+        #mpSplash .c { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: mpGrow .32s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: calc(var(--i) * .13s + .1s); }
+        #mpSplash .g { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0); animation: mpWide .4s ease-out .95s forwards; }
+        #mpSplash .n { opacity: 0; color: #fff; font: 700 24px Inter, system-ui, sans-serif; letter-spacing: .14em; padding-left: .14em; animation: mpIn .4s ease-out 1.15s forwards; }
+        @keyframes mpGrow { to { transform: scaleY(1); } }
+        @keyframes mpWide { to { transform: scaleX(1); } }
+        @keyframes mpIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+        @keyframes mpOut { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            #mpSplash { animation-delay: .7s; }
+            #mpSplash .c, #mpSplash .g, #mpSplash .n { animation: none; transform: none; opacity: 1; }
+        }
+    </style>
+    <div id="mpSplash" aria-hidden="true">
+        <svg viewBox="0 0 200 120" fill="none">
+            <rect class="g" x="83" y="58" width="101" height="20" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-opacity=".8" stroke-dasharray="3 3"/>
+            <g class="c" style="--i:0"><path d="M30 80v34" stroke="#f43f5e" stroke-width="2"/><rect x="23" y="88" width="14" height="18" fill="#f43f5e"/></g>
+            <g class="c" style="--i:1"><path d="M62 78v34" stroke="#10b981" stroke-width="2"/><rect x="55" y="84" width="14" height="20" fill="#10b981"/></g>
+            <g class="c" style="--i:2"><path d="M94 38v50" stroke="#10b981" stroke-width="2"/><rect x="87" y="44" width="14" height="40" fill="#10b981"/></g>
+            <g class="c" style="--i:3"><path d="M126 22v36" stroke="#10b981" stroke-width="2"/><rect x="119" y="28" width="14" height="22" fill="#10b981"/></g>
+            <g class="c" style="--i:4"><path d="M158 6v34" stroke="#10b981" stroke-width="2"/><rect x="151" y="12" width="14" height="20" fill="#10b981"/></g>
+        </svg>
+        <div class="n">MARKET PULSE</div>
+    </div>
+    <script>
+        (function () {
+            const s = document.getElementById('mpSplash');
+            s.addEventListener('animationend', (e) => { if (e.target === s) s.remove(); });
+            s.addEventListener('click', () => s.remove());
+        })();
+    </script>
 
     <!-- TOP NAVIGATION & PERFORMANCE HUD -->
     <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
@@ -147,7 +248,7 @@
             </div>
 
             <!-- Live Account Metrics HUD -->
-            <div class="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto justify-between sm:justify-end">
+            <div id="hudBar" class="flex items-center gap-2 sm:gap-3 overflow-x-auto pb-1 sm:pb-0 w-full sm:w-auto justify-between sm:justify-end">
                 <!-- Equity / Bankroll -->
                 <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg px-2.5 py-1.5 min-w-[100px]">
                     <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Equity</div>
@@ -185,7 +286,7 @@
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
-                    <button id="btnSoundToggle" title="Toggle Sound Effects" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
+                    <button id="btnSoundToggle" title="Sound and vibration" aria-label="Sound and vibration" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
                         <svg id="iconSoundOn" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                         </svg>
@@ -193,7 +294,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
                         </svg>
                     </button>
-                    <button id="btnResetAccount" title="Reset Account to $10,000" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-rose-400 transition cursor-pointer">
+                    <button id="btnResetAccount" title="Reset Account to $10,000" aria-label="Reset account to $10,000" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-400 hover:text-rose-400 transition cursor-pointer">
                         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
                         </svg>
@@ -210,7 +311,7 @@
         <section class="lg:col-span-8 flex flex-col gap-3">
             
             <!-- Chart Header Toolbar -->
-            <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div id="chartBar" class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <!-- Ticker & Live Price Info -->
                 <div class="flex items-center gap-3">
                     <div class="flex items-center gap-2">
@@ -263,7 +364,7 @@
                 <div class="text-xs sm:text-sm">
                     <div class="font-semibold text-amber-300 flex items-center gap-2">
                         <span id="hintTitle">Technical Setup Clue</span>
-                        <span id="hintRsiBadge" class="font-mono text-[11px] px-1.5 py-0.2 rounded bg-slate-900/90 text-slate-300 border border-slate-700">RSI(14): 31.4</span>
+                        <span id="hintRsiBadge" class="font-mono text-[11px] px-1.5 py-0.5 rounded bg-slate-900/90 text-slate-300 border border-slate-700">RSI(14): 31.4</span>
                     </div>
                     <p id="hintDescription" class="text-slate-300 mt-0.5 leading-relaxed">
                         Price has pulled back to a key horizontal support zone while the 14-period RSI approaches oversold territory. Watch for bullish rejection wicks.
@@ -335,7 +436,7 @@
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↓</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">S</kbd> Short / Down</span>
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">SPACE</kbd> Skip / Next Setup</span>
                 </div>
-                <div>Simulated educational price action</div>
+                <div>Simulated charts and live crypto prices</div>
             </div>
         </section>
 
@@ -438,8 +539,17 @@
         </aside>
     </main>
 
+    <footer id="appFooter" class="max-w-7xl w-full mx-auto px-3 sm:px-6 pt-2 pb-6 text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p>Practice simulator with virtual money. Not financial advice.</p>
+        <nav aria-label="Legal" class="flex items-center gap-3">
+            <a href="legal/terms.html" data-legal="terms" class="hover:text-slate-300 underline underline-offset-2">Terms of Use</a>
+            <a href="legal/privacy.html" data-legal="privacy" class="hover:text-slate-300 underline underline-offset-2">Privacy Policy</a>
+            <a href="mailto:support.marketsimulater@gmail.com?subject=Market%20Pulse%20feedback" class="hover:text-slate-300 underline underline-offset-2">Send feedback</a>
+        </nav>
+    </footer>
+
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -458,7 +568,7 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
             <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/95">
@@ -503,10 +613,32 @@
         </div>
     </div>
 
+    <!-- LEGAL DOCUMENTS (Terms of Use, Privacy Policy). Pages live in www/legal/ -->
+    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" style="z-index: 70">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
+                <h3 id="legalTitle" class="sr-only">Legal</h3>
+                <div role="tablist" class="flex gap-1.5">
+                    <button type="button" role="tab" data-doc="terms" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 cursor-pointer">Terms of Use</button>
+                    <button type="button" role="tab" data-doc="privacy" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700/80 cursor-pointer">Privacy Policy</button>
+                </div>
+                <button type="button" id="btnCloseLegal" aria-label="Close" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <iframe id="legalFrame" title="Legal document" sandbox="allow-popups allow-popups-to-escape-sandbox" class="flex-1 w-full bg-slate-950 border-0"></iframe>
+        </div>
+    </div>
+
     <!-- ACHIEVEMENT TOAST NOTIFICATION CONTAINER -->
     <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
 
     <script>
+    // Everything lives inside this function, so none of the game's code or data
+    // can be reached from the browser console.
+    (() => {
         /**
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
@@ -533,9 +665,249 @@
             } catch (e) {}
         }
 
+        // Saved progress carries a checksum. A hand-edited save (balance, XP, achievements)
+        // no longer matches and is thrown away instead of being trusted. This is not
+        // unbreakable, since everything runs on the device, but it stops casual editing.
+        const SecureStore = (() => {
+            const SALT = 'mp-v2:7f3a91c4e2b85d06';
+            const hash = (str) => {
+                let h1 = 0x811c9dc5, h2 = 0x01000193;
+                for (let i = 0; i < str.length; i++) {
+                    const c = str.charCodeAt(i);
+                    h1 = Math.imul(h1 ^ c, 16777619);
+                    h2 = Math.imul(h2 + c, 2246822507) ^ (h2 >>> 13);
+                }
+                return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
+            };
+            const sign = (key, json) => hash(SALT + key + '|' + json + '|' + json.length);
+            // Set once this version has saved anything. Before that, an unsigned save is just
+            // left over from an older version and is dropped quietly. After that, it was edited.
+            const FLAG = 'marketPulseStoreV2';
+            let firstLaunch = true;
+            try { firstLaunch = localStorage.getItem(FLAG) !== '1'; } catch (e) {}
+            let tamperNoticeShown = false;
+            const noticeTamper = () => {
+                if (tamperNoticeShown || firstLaunch) return;
+                tamperNoticeShown = true;
+                setTimeout(() => {
+                    const c = document.getElementById('toastContainer');
+                    if (!c) return;
+                    const d = document.createElement('div');
+                    d.className = 'pointer-events-none bg-slate-950/95 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                    d.textContent = 'Some saved progress was changed outside the app, so it was reset.';
+                    c.appendChild(d);
+                    setTimeout(() => d.remove(), 5000);
+                }, 800);
+            };
+            const drop = (key) => { noticeTamper(); try { localStorage.removeItem(key); } catch (e) {} return null; };
+            return {
+                set(key, value) {
+                    try {
+                        const json = JSON.stringify(value);
+                        localStorage.setItem(key, JSON.stringify({ v: 2, d: json, s: sign(key, json) }));
+                        localStorage.setItem(FLAG, '1');
+                    } catch (e) {}
+                },
+                // Returns the saved value, or null if it is missing, unsigned or was edited
+                get(key) {
+                    let raw = null;
+                    try { raw = localStorage.getItem(key); } catch (e) { return null; }
+                    if (raw == null) return null;
+                    let outer = null;
+                    try { outer = JSON.parse(raw); } catch (e) {}
+                    if (!outer || outer.v !== 2 || typeof outer.d !== 'string' || outer.s !== sign(key, outer.d)) return drop(key);
+                    try { return JSON.parse(outer.d); } catch (e) { return drop(key); }
+                },
+                remove(key) { try { localStorage.removeItem(key); } catch (e) {} },
+                // A one-way label, so a saved chart doesn't spell out its pattern
+                tag(str) { return hash(SALT + 'tag|' + str); }
+            };
+        })();
+
+        // ==========================================
+        // MARKET PULSE PRO (auto-renewing subscription)
+        // ==========================================
+        // Purchases go through Apple and RevenueCat checks them on its own servers, so Pro
+        // can't be switched on by editing saved data. The signed copy kept on the device only
+        // keeps Pro working offline, and never past the expiry date Apple reported.
+        const PRO_CONFIG = {
+            // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
+            // While this is empty there is no paywall and every feature stays unlocked.
+            revenueCatAppleKey: '',
+            entitlement: 'pro',
+            freeChartsPerDay: 20,
+            freeJournalEntries: 10,
+            freeLessons: 3
+        };
+
+        const Pro = (() => {
+            const KEY = 'marketPulsePro', DAY_KEY = 'marketPulseDaily', DAY_MS = 86400000;
+            const enabled = !!PRO_CONFIG.revenueCatAppleKey;
+            const C = window.Capacitor;
+            const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
+            const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
+            const listeners = [];
+            const empty = () => ({ active: false, expires: 0, trial: false, willRenew: false, product: '', manageUrl: '' });
+            let status = empty();
+            let ready = null, refreshing = null;
+
+            // Offline copy, for the moment before RevenueCat answers (it also answers offline, from
+            // its own cache). Only in the app, only until its own expiry, never more than a year
+            // after the last check, and dropped if the clock was wound back.
+            const cached = native ? SecureStore.get(KEY) : null;
+            if (cached && cached.active === true && Number.isFinite(cached.expires) && Number.isFinite(cached.checked)
+                && cached.expires > Date.now() && cached.expires <= cached.checked + 367 * DAY_MS
+                && Date.now() > cached.checked - DAY_MS) {
+                status = { active: true, expires: cached.expires, trial: cached.trial === true, willRenew: cached.willRenew === true, product: String(cached.product || ''), manageUrl: '' };
+            }
+
+            const emit = () => listeners.slice().forEach(fn => { try { fn(); } catch (e) {} });
+            const apply = (info) => {
+                if (!info || typeof info !== 'object') return status.active;
+                const all = info.entitlements && info.entitlements.active;
+                const ent = all ? all[PRO_CONFIG.entitlement] : null;
+                const active = !!ent && ent.isActive !== false;
+                const exp = active && ent.expirationDate ? Date.parse(ent.expirationDate) : NaN;
+                status = active ? {
+                    active: true,
+                    // No expiry means a non-expiring purchase; check again within a month anyway
+                    expires: Number.isFinite(exp) ? exp : Date.now() + 30 * DAY_MS,
+                    trial: ent.periodType === 'TRIAL',
+                    willRenew: ent.willRenew === true,
+                    product: String(ent.productIdentifier || ''),
+                    manageUrl: typeof info.managementURL === 'string' ? info.managementURL : ''
+                } : empty();
+                if (active) SecureStore.set(KEY, { active: true, expires: status.expires, trial: status.trial, willRenew: status.willRenew, product: status.product, checked: Date.now() });
+                else SecureStore.remove(KEY);
+                emit();
+                return active;
+            };
+
+            const init = () => {
+                if (ready) return ready;
+                const P = plugin();
+                if (!enabled || !P) return (ready = Promise.resolve(false));
+                ready = (async () => {
+                    try { await P.configure({ apiKey: PRO_CONFIG.revenueCatAppleKey }); }
+                    catch (e) { return false; }
+                    try { await P.addCustomerInfoUpdateListener((info) => apply(info)); } catch (e) {}
+                    try { const r = await P.getCustomerInfo(); apply(r && r.customerInfo); } catch (e) {} // offline: keep the signed copy
+                    return true;
+                })();
+                return ready;
+            };
+            const refresh = () => {
+                if (refreshing) return refreshing;
+                refreshing = (async () => {
+                    try { if (await init()) { const r = await plugin().getCustomerInfo(); apply(r && r.customerInfo); } } catch (e) {}
+                    refreshing = null;
+                })();
+                return refreshing;
+            };
+
+            const isPro = () => {
+                if (!enabled) return true;
+                if (status.active && status.expires <= Date.now()) {
+                    // Past the date Apple gave: lock until RevenueCat confirms a renewal
+                    status = empty();
+                    SecureStore.remove(KEY);
+                    refresh();
+                    setTimeout(emit, 0);
+                }
+                return status.active;
+            };
+
+            const cancelled = (e) => !!e && (e.userCancelled === true || (e.data && e.data.userCancelled === true) || String(e.code) === '1');
+            const offerings = async () => {
+                if (!(await init())) return null;
+                try {
+                    const o = await plugin().getOfferings();
+                    const cur = o && o.current;
+                    if (!cur) return null;
+                    const list = Array.isArray(cur.availablePackages) ? cur.availablePackages : [];
+                    const annual = cur.annual || list.find(p => p.packageType === 'ANNUAL') || null;
+                    const monthly = cur.monthly || list.find(p => p.packageType === 'MONTHLY') || null;
+                    return annual || monthly ? { annual, monthly } : null;
+                } catch (e) { return null; }
+            };
+            // Resolves true when Pro is active, null if the buyer backed out; throws on a real error
+            const buy = async (pkg) => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                try {
+                    const r = await plugin().purchasePackage({ aPackage: pkg });
+                    return apply(r && r.customerInfo);
+                } catch (e) {
+                    if (cancelled(e)) return null;
+                    throw e;
+                }
+            };
+            // Apple gives the free trial to new subscribers only. Unknown counts as eligible,
+            // which is what Apple shows too; only a clear "not eligible" hides the trial.
+            const trialEligible = async (ids) => {
+                const out = {};
+                ids.forEach(id => { out[id] = true; });
+                try {
+                    if (!(await init())) return out;
+                    const r = await plugin().checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: ids });
+                    ids.forEach(id => { if (r && r[id] && r[id].status === 1) out[id] = false; });
+                } catch (e) {}
+                return out;
+            };
+            const restore = async () => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                const r = await plugin().restorePurchases();
+                return apply(r && r.customerInfo);
+            };
+
+            // Free daily chart allowance. A day only moves forward: winding the clock back keeps
+            // the later day's count, and an edited or damaged counter counts as a used-up day.
+            const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+            const readDaily = () => {
+                let raw = null;
+                try { raw = localStorage.getItem(DAY_KEY); } catch (e) {}
+                const v = SecureStore.get(DAY_KEY), t = today();
+                if (!v || typeof v.day !== 'string' || !Number.isInteger(v.n) || v.n < 0) {
+                    const d = { day: t, n: raw !== null ? PRO_CONFIG.freeChartsPerDay : 0 };
+                    if (raw !== null) SecureStore.set(DAY_KEY, d);
+                    return d;
+                }
+                return t > v.day ? { day: t, n: 0 } : { day: v.day, n: v.n };
+            };
+            const chartsLeft = () => (isPro() ? Infinity : Math.max(0, PRO_CONFIG.freeChartsPerDay - readDaily().n));
+            const useChart = () => {
+                if (isPro()) return true;
+                const d = readDaily();
+                if (d.n >= PRO_CONFIG.freeChartsPerDay) return false;
+                d.n += 1;
+                SecureStore.set(DAY_KEY, d);
+                setTimeout(emit, 0);
+                return true;
+            };
+
+            let paywall = null;
+            const api = {
+                enabled, native, config: PRO_CONFIG,
+                isPro, init, refresh, offerings, trialEligible, buy, restore, chartsLeft, useChart,
+                status: () => Object.assign({}, status),
+                canBuy: () => enabled && !!plugin(),
+                onChange(fn) { listeners.push(fn); },
+                // The paywall registers itself once it is built
+                setPaywall(fn) { if (!paywall) paywall = fn; },
+                openPaywall(feature) { if (paywall) paywall(feature); },
+                // True if Pro is active; otherwise opens the paywall for that feature
+                require(feature) {
+                    if (isPro()) return true;
+                    api.openPaywall(feature);
+                    return false;
+                }
+            };
+            return Object.freeze(api);
+        })();
+
         class SoundEngine {
             constructor() {
                 this.enabled = true;
+                try { this.enabled = localStorage.getItem('marketPulseSound') !== 'off'; } catch (e) {}
                 this.initialized = false;
                 this.synth = null;
             }
@@ -556,8 +928,8 @@
             }
 
             playClick() {
+                if (!this.enabled) return; // muting turns off sound and vibration
                 haptic('click');
-                if (!this.enabled) return;
                 this.init().then(() => {
                     if (this.synth) this.synth.triggerAttackRelease('C5', '32n');
                 });
@@ -573,8 +945,8 @@
             }
 
             playWin() {
+                if (!this.enabled) return; // muting turns off sound and vibration
                 haptic('win');
-                if (!this.enabled) return;
                 this.init().then(() => {
                     if (this.synth) {
                         const now = Tone.now();
@@ -586,8 +958,8 @@
             }
 
             playLoss() {
+                if (!this.enabled) return; // muting turns off sound and vibration
                 haptic('loss');
-                if (!this.enabled) return;
                 this.init().then(() => {
                     if (this.synth) {
                         const now = Tone.now();
@@ -598,8 +970,8 @@
             }
 
             playAchievement() {
+                if (!this.enabled) return; // muting turns off sound and vibration
                 haptic('win');
-                if (!this.enabled) return;
                 this.init().then(() => {
                     if (this.synth) {
                         const now = Tone.now();
@@ -727,9 +1099,8 @@
 
             load() {
                 try {
-                    const raw = localStorage.getItem(this.storageKey);
-                    if (raw) {
-                        const parsed = JSON.parse(raw);
+                    const parsed = SecureStore.get(this.storageKey);
+                    if (parsed && typeof parsed === 'object') {
                         const def = this.getDefaultState();
                         this.unlocked = parsed.unlocked || {};
                         this.stats = { ...def.stats, ...(parsed.stats || {}) };
@@ -746,14 +1117,7 @@
             }
 
             save() {
-                try {
-                    localStorage.setItem(this.storageKey, JSON.stringify({
-                        unlocked: this.unlocked,
-                        stats: this.stats
-                    }));
-                } catch (e) {
-                    console.warn('Unable to persist achievements:', e);
-                }
+                SecureStore.set(this.storageKey, { unlocked: this.unlocked, stats: this.stats });
             }
 
             resetAll() {
@@ -848,7 +1212,7 @@
                 if (!container) return;
 
                 const toast = document.createElement('div');
-                toast.className = 'pointer-events-auto bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
+                toast.className = 'pointer-events-none bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
                 toast.innerHTML = `
                     <div class="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
                         ${ach.icon}
@@ -948,20 +1312,17 @@
                 this.difficultyProfiles = {
                     EASY: {
                         noiseMultiplier: 0.58,
-                        winProbBonus: 0.14,
-                        rewardMultiplier: 3.6,
+                        winProbBonus: 0.05,
                         allowHardPatterns: false
                     },
                     MEDIUM: {
                         noiseMultiplier: 1.0,
                         winProbBonus: 0.0,
-                        rewardMultiplier: 3.2,
                         allowHardPatterns: false
                     },
                     HARD: {
                         noiseMultiplier: 1.48,
-                        winProbBonus: -0.09,
-                        rewardMultiplier: 3.9,
+                        winProbBonus: -0.04,
                         allowHardPatterns: true
                     }
                 };
@@ -972,7 +1333,7 @@
                         id: 'BULL_FLAG',
                         name: 'Bullish Flag Consolidation',
                         bias: 'UP',
-                        winProb: 0.76,
+                        winProb: 0.60,
                         hardOnly: false,
                         hint: 'Strong impulsive rally followed by tight, low-volume sideways/downward consolidation above the 9 EMA. Classic continuation setup.',
                         winExplanation: 'Buyers absorbed profit-taking in a tight flag and broke above upper channel resistance with expanding volume.',
@@ -983,7 +1344,7 @@
                         id: 'DOUBLE_BOTTOM',
                         name: 'Double Bottom W-Reversal',
                         bias: 'UP',
-                        winProb: 0.74,
+                        winProb: 0.58,
                         hardOnly: false,
                         hint: 'Price tested a major horizontal support floor twice and printed a higher low with bullish rejection wicks. Watch for a neckline push.',
                         winExplanation: 'Demand held firm at the double-bottom floor, squeezing short sellers as price reclaimed both the 9 EMA and 21 SMA.',
@@ -994,7 +1355,7 @@
                         id: 'RESISTANCE_REJECTION',
                         name: 'Double Top / Supply Rejection',
                         bias: 'DOWN',
-                        winProb: 0.75,
+                        winProb: 0.59,
                         hardOnly: false,
                         hint: 'Price rallied into an overhead resistance ceiling twice, leaving long upper wicks and losing momentum below the 9 EMA.',
                         winExplanation: 'Sellers defended the overhead supply zone aggressively, driving price down through short-term moving average support.',
@@ -1005,7 +1366,7 @@
                         id: 'BEAR_FLAG',
                         name: 'Bearish Breakdown & Retest',
                         bias: 'DOWN',
-                        winProb: 0.76,
+                        winProb: 0.60,
                         hardOnly: false,
                         hint: 'Sharp sell-off broke below the 21 SMA, followed by a weak, low-volume bounce retesting broken support as new resistance.',
                         winExplanation: 'Former support flipped into resistance cleanly, sparking a second leg down as buyers stepped aside.',
@@ -1016,7 +1377,7 @@
                         id: 'OVERSOLD_BOUNCE',
                         name: 'Exhaustion & RSI Oversold Bounce',
                         bias: 'UP',
-                        winProb: 0.72,
+                        winProb: 0.57,
                         hardOnly: false,
                         hint: 'Extended downward cascade stretched price far below the 21 SMA with climactic selling volume—ripe for a mean-reversion snapback.',
                         winExplanation: 'Selling climax exhausted supply, allowing bargain hunters to trigger a sharp mean-reversion rally toward the 21 SMA.',
@@ -1027,7 +1388,7 @@
                         id: 'RISING_WEDGE_BREAK',
                         name: 'Rising Wedge Exhaustion',
                         bias: 'DOWN',
-                        winProb: 0.73,
+                        winProb: 0.57,
                         hardOnly: false,
                         hint: 'Price is grinding higher on narrowing candle bodies and fading volume, signaling buyer exhaustion near a psychological top.',
                         winExplanation: 'Narrowing upward momentum snapped as sellers broke the rising trendline, accelerating profit-taking.',
@@ -1038,7 +1399,7 @@
                         id: 'STOP_HUNT_SWEEP',
                         name: 'Liquidity Sweep & Stop-Hunt Reversal',
                         bias: 'UP',
-                        winProb: 0.70,
+                        winProb: 0.55,
                         hardOnly: true,
                         hint: 'Price briefly wicked below range support to trigger retail stop-losses before snapping right back inside the range.',
                         winExplanation: 'Institutional liquidity sweep cleared weak longs below support and fueled an aggressive reversal squeeze higher.',
@@ -1049,7 +1410,7 @@
                         id: 'BULL_TRAP_FAKEOUT',
                         name: 'Upthrust Bull Trap Fakeout',
                         bias: 'DOWN',
-                        winProb: 0.71,
+                        winProb: 0.56,
                         hardOnly: true,
                         hint: 'Price spiked above range resistance on erratic wicks, trapping late breakout buyers before slipping back beneath the 9 EMA.',
                         winExplanation: 'Breakout buyers were trapped above resistance; once price fell back into the range, cascading stop-losses drove a sharp drop.',
@@ -1075,12 +1436,7 @@
                 const availablePatterns = this.patterns.filter(p => !p.hardOnly || profile.allowHardPatterns);
                 const pattern = availablePatterns[Math.floor(Math.random() * availablePatterns.length)];
 
-                const effectiveWinProb = Math.min(0.92, Math.max(0.55, pattern.winProb + profile.winProbBonus));
-                const followsPattern = Math.random() < effectiveWinProb;
-                const actualOutcomeDirection = followsPattern ? pattern.bias : (pattern.bias === 'UP' ? 'DOWN' : 'UP');
-
                 const historyCount = 48;
-                const futureCount = 8;
                 const candles = [];
 
                 // Randomize starting price slightly around basePrice
@@ -1199,9 +1555,37 @@
                     ? Math.min(...recentSlice.map(c => c.low))
                     : Math.max(...recentSlice.map(c => c.high));
 
-                // Generate 8 future outcome candles
+                const rsi = this.calculateRSI(candles, 14);
+                const timeframes = ['15M', '1H', '4H'];
+                const timeframe = timeframes[Math.floor(Math.random() * timeframes.length)];
+
+                // The future candles are NOT made here. They are made by generateOutcome() only
+                // after the player has locked in a direction, so the answer is never sitting in memory.
+                return {
+                    asset,
+                    timeframe,
+                    difficulty,
+                    pattern,
+                    keyLevel,
+                    rsi,
+                    historyCandles: candles
+                };
+            }
+
+            generateOutcome(scenario) {
+                const { asset, pattern, difficulty, historyCandles } = scenario;
+                const profile = this.difficultyProfiles[difficulty] || this.difficultyProfiles.MEDIUM;
+                const vol = asset.volatility;
+                const historyCount = historyCandles.length;
+                const futureCount = 8;
+
+                // Patterns only tilt the odds a little (about 51-65%), so good reads still lose often
+                const effectiveWinProb = Math.min(0.65, Math.max(0.50, pattern.winProb + profile.winProbBonus));
+                const followsPattern = Math.random() < effectiveWinProb;
+                const actualOutcomeDirection = followsPattern ? pattern.bias : (pattern.bias === 'UP' ? 'DOWN' : 'UP');
+
                 const futureCandles = [];
-                let futurePrice = price;
+                let futurePrice = historyCandles[historyCount - 1].close;
                 const futureDirSign = actualOutcomeDirection === 'UP' ? 1 : -1;
 
                 for (let j = 0; j < futureCount; j++) {
@@ -1225,37 +1609,33 @@
                 }
 
                 // Guarantee the final close reflects the intended outcome direction cleanly
-                const entryPrice = candles[candles.length - 1].close;
+                const entryPrice = historyCandles[historyCount - 1].close;
                 const finalClose = futureCandles[futureCandles.length - 1].close;
                 const rawPct = (finalClose - entryPrice) / entryPrice;
 
+                let target = null;
                 if (actualOutcomeDirection === 'UP' && rawPct < vol * 0.85) {
-                    const last = futureCandles[futureCandles.length - 1];
-                    last.close = entryPrice * (1 + vol * (1.25 + Math.random() * 1.2));
-                    last.high = Math.max(last.high, last.close * (1 + vol * 0.25));
+                    target = entryPrice * (1 + vol * (1.25 + Math.random() * 1.2));
                 } else if (actualOutcomeDirection === 'DOWN' && rawPct > -vol * 0.85) {
-                    const last = futureCandles[futureCandles.length - 1];
-                    last.close = entryPrice * (1 - vol * (1.25 + Math.random() * 1.2));
-                    last.low = Math.min(last.low, last.close * (1 - vol * 0.25));
+                    target = entryPrice * (1 - vol * (1.25 + Math.random() * 1.2));
+                }
+                if (target !== null) {
+                    // Tilt the whole path a little at a time so it still looks like a natural move
+                    const n = futureCandles.length, ratio = target / finalClose;
+                    let prevClose = entryPrice;
+                    futureCandles.forEach((c, j) => {
+                        const k = Math.pow(ratio, (j + 1) / n);
+                        const scale = (v) => v * k;
+                        const close = scale(c.close), high = scale(c.high), low = scale(c.low);
+                        c.open = prevClose;
+                        c.close = close;
+                        c.high = Math.max(high, c.open, close);
+                        c.low = Math.max(0.0001, Math.min(low, c.open, close));
+                        prevClose = close;
+                    });
                 }
 
-                const rsi = this.calculateRSI(candles, 14);
-                const timeframes = ['15M', '1H', '4H'];
-                const timeframe = timeframes[Math.floor(Math.random() * timeframes.length)];
-
-                return {
-                    asset,
-                    timeframe,
-                    difficulty,
-                    rewardMultiplier: profile.rewardMultiplier,
-                    pattern,
-                    followsPattern,
-                    actualOutcomeDirection,
-                    keyLevel,
-                    rsi,
-                    historyCandles: candles,
-                    futureCandles
-                };
+                return futureCandles;
             }
 
             createCandle(open, drift, volatility, volumeBase, index) {
@@ -1325,8 +1705,14 @@
                 // Fixed slot count so historical candles don't jump horizontally when future candles reveal
                 this.totalSlots = 56;
 
+                // Zoom: the part of the chart in view, in candle slots. Full view = all 56 slots.
+                this.minSpan = 12;
+                this.view = { start: 0, span: this.totalSlots };
+                this.onViewChange = null;
+
                 this.bindEvents();
                 this.bindDrawing();
+                this.bindZoom();
                 this.resize();
             }
 
@@ -1346,8 +1732,8 @@
                     const plotWidth = rect.width - padLeft - padRight;
 
                     if (this.mouseX >= padLeft && this.mouseX <= padLeft + plotWidth && this.candles.length > 0) {
-                        const slotWidth = plotWidth / this.totalSlots;
-                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth);
+                        const slotWidth = plotWidth / this.view.span;
+                        const idx = Math.floor((this.mouseX - padLeft) / slotWidth + this.view.start);
                         this.hoverIndex = (idx >= 0 && idx < this.candles.length) ? idx : -1;
                     } else {
                         this.hoverIndex = -1;
@@ -1391,34 +1777,118 @@
                 this.height = height;
             }
 
+            isZoomed() { return this.view.span < this.totalSlots - 0.01; }
+
+            setView(start, span, redraw = true) {
+                span = Math.min(this.totalSlots, Math.max(this.minSpan, span));
+                start = Math.min(this.totalSlots - span, Math.max(0, start));
+                this.view = { start, span };
+                if (this.onViewChange) this.onViewChange(this.isZoomed());
+                if (redraw) this.render();
+            }
+
+            resetZoom(redraw = true) { this.setView(0, this.totalSlots, redraw); }
+
+            // Keep the zoom level but slide to the right edge, where new candles appear
+            showLatest() { if (this.isZoomed()) this.setView(this.totalSlots - this.view.span, this.view.span, false); }
+
+            // Zoom by a factor, keeping the slot under screen x (CSS px) in place
+            zoomAt(factor, screenX) {
+                const L = this.layout;
+                if (!L) return;
+                const frac = Math.min(1, Math.max(0, (screenX - L.padLeft) / L.plotWidth));
+                const anchor = this.view.start + frac * this.view.span;
+                const span = Math.min(this.totalSlots, Math.max(this.minSpan, this.view.span / factor));
+                this.setView(anchor - frac * span, span);
+            }
+
+            bindZoom() {
+                const c = this.canvas;
+                const localX = (clientX) => clientX - c.getBoundingClientRect().left;
+
+                // Two fingers: pinch to zoom, move both fingers to slide along the chart
+                let pinch = null;
+                const mid = (t) => (t[0].clientX + t[1].clientX) / 2;
+                const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+                c.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 2 || !this.layout) return;
+                    this.draft = null; // a pinch never leaves half a drawing behind
+                    const L = this.layout, frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    pinch = { d0: dist(e.touches), span0: this.view.span, anchor: this.view.start + frac * this.view.span };
+                    this.hoverIndex = -1;
+                }, { passive: true });
+                c.addEventListener('touchmove', (e) => {
+                    if (!pinch || e.touches.length !== 2) return;
+                    e.preventDefault();
+                    const L = this.layout;
+                    const span = Math.min(this.totalSlots, Math.max(this.minSpan, pinch.span0 * pinch.d0 / dist(e.touches)));
+                    const frac = (localX(mid(e.touches)) - L.padLeft) / L.plotWidth;
+                    this.hoverIndex = -1;
+                    this.setView(pinch.anchor - frac * span, span);
+                }, { passive: false });
+                const endPinch = (e) => { if (e.touches.length < 2) pinch = null; };
+                c.addEventListener('touchend', endPinch);
+                c.addEventListener('touchcancel', endPinch);
+
+                // Mouse wheel or trackpad pinch zooms; sideways scroll slides
+                c.addEventListener('wheel', (e) => {
+                    if (!this.layout) return;
+                    const before = this.view.start + ':' + this.view.span;
+                    if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+                        this.setView(this.view.start + e.deltaX / this.layout.slotWidth, this.view.span);
+                    } else {
+                        this.zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), localX(e.clientX));
+                    }
+                    // Let the page scroll when the chart is already as far out as it goes
+                    if (before !== this.view.start + ':' + this.view.span) e.preventDefault();
+                }, { passive: false });
+
+                // Mouse drag slides a zoomed chart (cursor tool only, so drawing still works)
+                let drag = null;
+                c.addEventListener('mousedown', (e) => {
+                    if (this.tool !== 'cursor' || !this.isZoomed() || e.button !== 0) return;
+                    drag = { x: e.clientX, start: this.view.start };
+                    c.style.cursor = 'grabbing';
+                });
+                window.addEventListener('mousemove', (e) => {
+                    if (!drag || !this.layout) return;
+                    this.setView(drag.start - (e.clientX - drag.x) / this.layout.slotWidth, this.view.span);
+                });
+                window.addEventListener('mouseup', () => { if (drag) { drag = null; c.style.cursor = ''; } });
+
+                // Double-click or double-tap goes back to the whole chart
+                c.addEventListener('dblclick', () => { if (this.tool === 'cursor') this.resetZoom(); });
+            }
+
             bindDrawing() {
                 const toData = (e) => {
                     const L = this.layout;
                     if (!L || !this.candles.length) return null;
                     const r = this.canvas.getBoundingClientRect();
-                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5)));
+                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5 + L.start)));
                     const price = L.maxPrice - ((e.clientY - r.top - L.padTop) / L.priceHeight) * (L.maxPrice - L.minPrice);
                     return { idx, price };
                 };
                 this.canvas.addEventListener('pointerdown', (e) => {
-                    if (this.tool === 'cursor') return;
+                    if (this.tool === 'cursor' || !e.isPrimary) return;
                     const p = toData(e);
                     if (!p) return;
                     e.preventDefault();
-                    if (this.tool === 'hline') { this.drawings.push({ type: 'hline', a: p }); this.render(); return; }
+                    if (this.tool === 'hline') { this.draft = { type: 'hline', a: p }; this.render(); return; }
                     this.draft = { type: this.tool, a: p, b: p };
                     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                 });
                 this.canvas.addEventListener('pointermove', (e) => {
                     if (!this.draft) return;
                     const p = toData(e);
-                    if (p) { this.draft.b = p; this.render(); }
+                    if (p) { if (this.draft.type === 'hline') this.draft.a = p; else this.draft.b = p; this.render(); }
                 });
                 const end = () => {
                     if (!this.draft) return;
                     const d = this.draft;
                     this.draft = null;
-                    if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
+                    if (d.type === 'hline') this.drawings.push({ type: 'hline', a: d.a });
+                    else if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
                     this.render();
                 };
                 this.canvas.addEventListener('pointerup', end);
@@ -1443,8 +1913,20 @@
             }
 
             setData(candles, decimals = 2, meta = {}) {
-                const sig = candles.length ? candles[0].open + '|' + candles[0].close : '';
-                if (sig !== this._sig) { this.drawings = []; this.draft = null; this._sig = sig; }
+                // Practice charts: a new chart clears the drawings. Live charts (meta.drawKey) keep them
+                // and shift them by the minutes the window has moved, so lines stay on their candles.
+                const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
+                if (sig !== this._sig) {
+                    this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.resetZoom(false);
+                } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
+                    const shift = Math.round((candles[0].time - this._t0) / 60);
+                    const move = (pt) => (pt ? { ...pt, idx: pt.idx - shift } : pt);
+                    this.drawings = this.drawings.map(d => ({ ...d, a: move(d.a), b: move(d.b) }))
+                        .filter(d => Math.max(d.a.idx, d.b ? d.b.idx : d.a.idx) >= 0 || d.type === 'hline');
+                    if (this.draft) this.draft = { ...this.draft, a: move(this.draft.a), b: move(this.draft.b) };
+                }
+                if (meta.drawKey && candles.length) this._t0 = candles[0].time;
                 this.candles = candles;
                 this.decimals = decimals;
                 this.meta = meta;
@@ -1536,11 +2018,20 @@
                 let maxPrice = -Infinity;
                 let maxVol = 0;
 
-                this.candles.forEach(c => {
+                // Scale prices to the candles in view, so zooming in shows more detail
+                const firstVis = Math.max(0, Math.floor(this.view.start));
+                const lastVis = Math.min(this.candles.length - 1, Math.ceil(this.view.start + this.view.span) - 1);
+                const inView = lastVis >= firstVis ? this.candles.slice(firstVis, lastVis + 1) : this.candles;
+                inView.forEach(c => {
                     if (c.low < minPrice) minPrice = c.low;
                     if (c.high > maxPrice) maxPrice = c.high;
                     if (c.volume > maxVol) maxVol = c.volume;
                 });
+
+                if (this.meta.entryPrice !== undefined) {
+                    minPrice = Math.min(minPrice, this.meta.entryPrice);
+                    maxPrice = Math.max(maxPrice, this.meta.entryPrice);
+                }
 
                 if (this.showHint && this.meta.keyLevel) {
                     minPrice = Math.min(minPrice, this.meta.keyLevel);
@@ -1556,9 +2047,10 @@
                     return padTop + priceHeight - ratio * priceHeight;
                 };
 
-                const slotWidth = plotWidth / this.totalSlots;
-                const indexToX = (i) => padLeft + (i + 0.5) * slotWidth;
-                this.layout = { padLeft, padTop, priceHeight, slotWidth, minPrice, maxPrice };
+                const slotWidth = plotWidth / this.view.span;
+                const viewStart = this.view.start;
+                const indexToX = (i) => padLeft + (i - viewStart + 0.5) * slotWidth;
+                this.layout = { padLeft, padTop, priceHeight, plotWidth, slotWidth, start: viewStart, minPrice, maxPrice };
 
                 // 1. Horizontal Grid & Price Axis Labels
                 ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
@@ -1580,8 +2072,14 @@
                     ctx.fillText(this.formatPrice(priceVal), w - padRight + 6, y + 4);
                 }
 
+                // Everything from here to the entry line stays inside the plot area when zoomed
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padLeft, 0, plotWidth, h);
+                ctx.clip();
+
                 // Vertical Decision Boundary Line (at candle 48)
-                const decisionX = padLeft + 48 * slotWidth;
+                const decisionX = padLeft + (48 - viewStart) * slotWidth;
                 ctx.save();
                 ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
                 ctx.setLineDash([4, 4]);
@@ -1729,7 +2227,7 @@
                 if (this.showFVG) {
                     this.findFVGs().filter(g => g.filledAt === null).slice(-3).forEach(g => {
                         const x1 = indexToX(g.i - 1) - slotWidth / 2;
-                        const x2 = g.filledAt !== null ? indexToX(g.filledAt) : rightX;
+                        const x2 = rightX; // only open (unfilled) gaps are drawn, so they run to the right edge
                         const y1 = priceToY(g.top), y2 = priceToY(g.bottom);
                         const col = g.bull ? '110,170,180' : '180,130,160';
                         ctx.save();
@@ -1751,8 +2249,7 @@
                     if (d.type === 'hline') {
                         ctx.strokeStyle = '#fbbf24'; ctx.setLineDash([6, 4]);
                         ctx.beginPath(); ctx.moveTo(padLeft, ay); ctx.lineTo(rightX, ay); ctx.stroke();
-                        ctx.setLineDash([]); ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
-                        tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                        // its price tag goes on the axis, drawn after the clip below
                     } else if (d.type === 'fvgbox') {
                         const x = Math.min(ax, bx), y = Math.min(ay, by);
                         ctx.fillStyle = 'rgba(251,191,36,0.18)'; ctx.strokeStyle = '#fbbf24';
@@ -1784,6 +2281,16 @@
                     ctx.restore();
                 });
 
+                ctx.restore(); // end of the zoom clip
+
+                // Level tool price tags on the right axis (only for levels inside the price area)
+                [...this.drawings, ...(this.draft ? [this.draft] : [])].filter(d => d.type === 'hline').forEach(d => {
+                    const ay = priceToY(d.a.price);
+                    if (ay < padTop || ay > padTop + priceHeight) return;
+                    ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
+                    tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
+                });
+
                 // 6. Active Trade Entry Line
                 if (this.meta.entryPrice !== undefined) {
                     const entryY = priceToY(this.meta.entryPrice);
@@ -1808,7 +2315,7 @@
 
                 // 7. Current Price Tag on Right Axis
                 const latestCandle = this.candles[this.candles.length - 1];
-                const lastY = priceToY(latestCandle.close);
+                const lastY = Math.min(padTop + priceHeight, Math.max(padTop, priceToY(latestCandle.close)));
                 const lastIsUp = latestCandle.close >= latestCandle.open;
 
                 ctx.save();
@@ -1849,7 +2356,9 @@
         // 5. GAME STATE & TRADING CONTROLLER
         // ==========================================
         class MarketPulseGame {
-            constructor() {
+            constructor(hooks = {}) {
+                // Helpers from the other modules (XP, journal, speed). Kept private, not on window.
+                this.hooks = hooks;
                 this.sound = new SoundEngine();
                 this.achievements = new AchievementManager(this.sound);
                 this.generator = new ScenarioGenerator();
@@ -1876,6 +2385,9 @@
                 this.revealTimer = null;
                 this.hintUsedThisRound = false;
 
+                this.restoreAccount();
+                this.settlePendingTrade();
+                this.firstLoad = true;
                 this.initUI();
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
@@ -1889,6 +2401,7 @@
                         if (this.phase === 'ANIMATING') return;
                         const newDiff = btn.dataset.diff;
                         if (newDiff === this.difficulty) return;
+                        if (newDiff === 'HARD' && !Pro.require('hard')) return;
                         this.sound.playClick();
                         this.difficulty = newDiff;
                         this.applyDifficultyRules(true);
@@ -1897,6 +2410,10 @@
 
                 // Market selector
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
+                    if (e.target.value.startsWith('LIVE:') && !Pro.require('live')) {
+                        e.target.value = this.marketCategory;
+                        return;
+                    }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
                     if (this.phase === 'READY') {
@@ -1918,8 +2435,10 @@
                 document.querySelectorAll('.lev-btn').forEach(btn => {
                     btn.addEventListener('click', () => {
                         if (this.phase === 'ANIMATING') return;
+                        const lev = parseInt(btn.dataset.lev, 10);
+                        if (lev > 2 && !Pro.require('leverage')) return;
                         this.sound.playClick();
-                        this.leverage = parseInt(btn.dataset.lev, 10);
+                        this.leverage = lev;
                         this.updateTicketUI();
                     });
                 });
@@ -1930,7 +2449,7 @@
                 document.getElementById('btnSkipSetup').addEventListener('click', () => {
                     if (this.phase === 'ANIMATING') return;
                     this.sound.playClick();
-                    if (this.phase === 'READY') {
+                    if (this.phase === 'READY' && this.currentScenario && !this.currentScenario.live) {
                         this.achievements.recordSkip();
                     }
                     this.loadNewScenario();
@@ -1949,11 +2468,28 @@
                     this.chart.render();
                 });
 
+                // Zoom buttons in the chart's corner
+                const zoomBox = document.createElement('div');
+                zoomBox.className = 'absolute left-2 bottom-1.5 z-10 flex items-center gap-1';
+                const zb = 'w-7 h-6 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-sm font-semibold leading-none cursor-pointer';
+                zoomBox.innerHTML = `<button type="button" data-z="out" class="${zb}" aria-label="Zoom out">\u2212</button><button type="button" data-z="in" class="${zb}" aria-label="Zoom in">+</button><button type="button" data-z="fit" class="hidden h-6 px-2 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-semibold cursor-pointer" aria-label="Show the whole chart">Fit</button>`;
+                this.chart.canvas.parentElement.appendChild(zoomBox);
+                const fitBtn = zoomBox.querySelector('[data-z="fit"]');
+                zoomBox.addEventListener('click', (e) => {
+                    const z = e.target.closest('[data-z]');
+                    if (!z) return;
+                    this.sound.playClick();
+                    const L = this.chart.layout, centerX = L ? L.padLeft + L.plotWidth / 2 : 0;
+                    if (z.dataset.z === 'fit') this.chart.resetZoom();
+                    else this.chart.zoomAt(z.dataset.z === 'in' ? 1.5 : 1 / 1.5, centerX);
+                });
+                this.chart.onViewChange = (zoomed) => fitBtn.classList.toggle('hidden', !zoomed);
+
                 const strip = document.getElementById('toolStrip');
                 const cls = 'px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-850 hover:bg-slate-800 text-slate-300 border border-slate-700/80 transition cursor-pointer';
                 const mk = (label, attrs) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = label; Object.entries(attrs || {}).forEach(([k, v]) => b.setAttribute(k, v)); strip.appendChild(b); return b; };
                 const help = {
-                    cursor: 'Hover to read candles.',
+                    cursor: 'Tap the chart to read candles.',
                     fvgbox: 'Drag a box over a gap to mark it.',
                     trend: 'Drag from point to point; the line extends right.',
                     hline: 'Click to place a price level.',
@@ -1966,19 +2502,42 @@
                 strip.appendChild(lbl);
                 const fvgBtn = mk('Auto FVG');
                 const ring = (b, on) => ['ring-2', 'ring-indigo-400'].forEach(c => b.classList.toggle(c, on));
-                ring(fvgBtn, true);
-                fvgBtn.addEventListener('click', () => { this.sound.playClick(); this.chart.showFVG = !this.chart.showFVG; ring(fvgBtn, this.chart.showFVG); this.chart.render(); });
+                fvgBtn.setAttribute('data-pro', '');
+                this.chart.showFVG = Pro.isPro();
+                ring(fvgBtn, this.chart.showFVG);
+                fvgBtn.addEventListener('click', () => {
+                    if (!this.chart.showFVG && !Pro.require('tools')) return;
+                    this.sound.playClick();
+                    this.chart.showFVG = !this.chart.showFVG;
+                    ring(fvgBtn, this.chart.showFVG);
+                    this.chart.render();
+                });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
                 const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
-                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'auto' : 'none';
+                    this.chart.canvas.style.touchAction = t === 'cursor' ? 'pan-y' : 'none';
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
-                toolBtns.forEach(b => b.addEventListener('click', () => { this.sound.playClick(); setTool(b.dataset.tool); }));
+                const PRO_TOOLS = ['fvgbox', 'fib', 'measure'];
+                toolBtns.forEach(b => {
+                    if (PRO_TOOLS.includes(b.dataset.tool)) b.setAttribute('data-pro', '');
+                    b.addEventListener('click', () => {
+                        if (PRO_TOOLS.includes(b.dataset.tool) && !Pro.require('tools')) return;
+                        this.sound.playClick();
+                        setTool(b.dataset.tool);
+                    });
+                });
+                // Called when Pro starts (Auto FVG on) or ends (no Pro-only tool left switched on)
+                this.setProTools = (on) => {
+                    if (!on && PRO_TOOLS.includes(this.chart.tool)) setTool('cursor');
+                    this.chart.showFVG = on;
+                    ring(fvgBtn, on);
+                    this.chart.render();
+                };
                 mk('Undo').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings.pop(); this.chart.render(); });
                 mk('Clear').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings = []; this.chart.render(); });
                 strip.appendChild(helpEl);
@@ -2039,17 +2598,37 @@
                 document.getElementById('btnCloseAchievements').addEventListener('click', closeAchModal);
                 document.getElementById('btnDoneAchievements').addEventListener('click', closeAchModal);
 
-                document.getElementById('btnResetAchievements').addEventListener('click', () => {
+                let resetAchArmed = null;
+                document.getElementById('btnResetAchievements').addEventListener('click', (e) => {
+                    const b = e.currentTarget;
+                    this.sound.playClick();
+                    if (!resetAchArmed) {
+                        b.textContent = 'Tap again to erase all achievements';
+                        resetAchArmed = setTimeout(() => { resetAchArmed = null; b.textContent = 'Reset Achievement Progress'; }, 3000);
+                        return;
+                    }
+                    clearTimeout(resetAchArmed);
+                    resetAchArmed = null;
+                    b.textContent = 'Reset Achievement Progress';
                     this.achievements.resetAll();
                     this.achievements.renderModal();
-                    this.sound.playClick();
+                });
+
+                // Tapping the dark area around the achievements window closes it, like the other windows
+                document.getElementById('achievementsModal').addEventListener('click', (e) => {
+                    if (e.target === e.currentTarget) closeAchModal();
                 });
 
                 // Sound Toggle
-                document.getElementById('btnSoundToggle').addEventListener('click', () => {
-                    this.sound.enabled = !this.sound.enabled;
+                const syncSoundIcon = () => {
                     document.getElementById('iconSoundOn').classList.toggle('hidden', !this.sound.enabled);
                     document.getElementById('iconSoundOff').classList.toggle('hidden', this.sound.enabled);
+                };
+                syncSoundIcon();
+                document.getElementById('btnSoundToggle').addEventListener('click', () => {
+                    this.sound.enabled = !this.sound.enabled;
+                    try { localStorage.setItem('marketPulseSound', this.sound.enabled ? 'on' : 'off'); } catch (e) {}
+                    syncSoundIcon();
                     if (this.sound.enabled) this.sound.playClick();
                 });
 
@@ -2073,13 +2652,22 @@
 
                 // Keyboard Shortcuts
                 window.addEventListener('keydown', (e) => {
-                    if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+                    const el = e.target;
+                    // Typing in a field (journal notes, menus) is never a game shortcut
+                    if (el && (el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
 
                     if (e.code === 'Escape') {
                         document.getElementById('achievementsModal').classList.add('hidden');
                         document.getElementById('customModal').classList.add('hidden');
                         return;
                     }
+
+                    if (!['ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].includes(e.code)) return;
+                    // Shortcuts are off while any dialog is open, so nothing happens out of sight
+                    if (this.isDialogOpen()) return;
+                    e.preventDefault();
+                    // Holding a key down must not place trades or skip charts over and over
+                    if (e.repeat) return;
 
                     if (e.code === 'ArrowUp' || e.code === 'KeyW') {
                         e.preventDefault();
@@ -2091,7 +2679,7 @@
                         e.preventDefault();
                         if (this.phase === 'READY') {
                             this.sound.playClick();
-                            this.achievements.recordSkip();
+                            if (this.currentScenario && !this.currentScenario.live) this.achievements.recordSkip();
                             this.loadNewScenario();
                         } else if (this.phase === 'RESULT') {
                             this.sound.playClick();
@@ -2102,6 +2690,7 @@
 
                 this.updateHUD();
                 this.updateTicketUI();
+                this.renderTradeHistory();
             }
 
             applyDifficultyRules(reloadScenario = true) {
@@ -2188,8 +2777,133 @@
                 document.getElementById('customModal').classList.remove('hidden');
             }
 
+            isDialogOpen() {
+                return [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
+            }
+
+            // Keep the practice account on this device between visits
+            accountState() {
+                return {
+                    balance: this.balance, wins: this.wins, losses: this.losses,
+                    streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50)
+                };
+            }
+
+            applyAccountState(a) {
+                this.balance = a.balance;
+                this.wins = a.wins;
+                this.losses = a.losses;
+                this.streak = a.streak;
+                this.bestStreak = a.bestStreak;
+                this.tradeHistory = a.tradeHistory;
+            }
+
+            static cleanAccount(a) {
+                if (!a || !Number.isFinite(a.balance) || a.balance < 0) return null;
+                const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+                const out = { balance: a.balance, wins: n(a.wins), losses: n(a.losses), streak: n(a.streak), bestStreak: n(a.bestStreak) };
+                out.bestStreak = Math.max(out.bestStreak, out.streak);
+                out.tradeHistory = (Array.isArray(a.tradeHistory) ? a.tradeHistory : []).filter(t => t && typeof t === 'object'
+                    && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                return out;
+            }
+
+            // Works out a trade's result and the account after it, without changing anything
+            static settle(state, t) {
+                const rawMovePct = (t.exitPrice - t.entryPrice) / t.entryPrice;
+                const directionalMovePct = t.direction === 'UP' ? rawMovePct : -rawMovePct;
+                // Return = price move x leverage. Loss is capped at the stake (isolated margin).
+                const effectiveReturnPct = directionalMovePct * t.leverage;
+                const allocatedCapital = state.balance * t.allocationPct;
+                const pnl = Math.max(-allocatedCapital, allocatedCapital * effectiveReturnPct);
+                const isWin = pnl > 0;
+                const streak = isWin ? state.streak + 1 : 0;
+                const next = {
+                    balance: Math.max(0, state.balance + pnl),
+                    wins: state.wins + (isWin ? 1 : 0),
+                    losses: state.losses + (isWin ? 0 : 1),
+                    streak,
+                    bestStreak: Math.max(state.bestStreak, streak),
+                    tradeHistory: [{
+                        symbol: t.symbol, direction: t.direction, leverage: t.leverage, difficulty: t.difficulty,
+                        movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
+                    }, ...state.tradeHistory].slice(0, 50)
+                };
+                return { next, rawMovePct, effectiveReturnPct, pnl, isWin };
+            }
+
+            saveAccount(state = this.accountState()) {
+                SecureStore.set('marketPulseAccount', state);
+            }
+
+            restoreAccount() {
+                const a = MarketPulseGame.cleanAccount(SecureStore.get('marketPulseAccount'));
+                if (a) this.applyAccountState(a);
+            }
+
+            // When a trade is placed, the account is saved as it will be afterwards, before any
+            // candle is shown: practice charts save the real result, live trades count the stake
+            // as lost until they close. A refresh, or deleting saved data, can't undo a loss.
+            // The pending record lets the next launch settle an interrupted trade properly.
+            beginTrade(trade, provisionalExit) {
+                const pre = this.accountState();
+                this.savePendingTrade({ pre, trade });
+                this.saveAccount(MarketPulseGame.settle(pre, { ...trade, exitPrice: provisionalExit }).next);
+                return pre;
+            }
+            savePendingTrade(p) { SecureStore.set('marketPulsePendingTrade', p); }
+            clearPendingTrade() { SecureStore.remove('marketPulsePendingTrade'); }
+
+            settlePendingTrade() {
+                const p = SecureStore.get('marketPulsePendingTrade');
+                this.clearPendingTrade();
+                if (!p || !p.trade) return;
+                const t = p.trade, pre = MarketPulseGame.cleanAccount(p.pre);
+                const valid = pre && (t.direction === 'UP' || t.direction === 'DOWN') && t.entryPrice > 0 && t.exitPrice > 0
+                    && t.allocationPct > 0 && t.allocationPct <= 1 && [1, 2, 5].includes(t.leverage);
+                if (!valid) return; // the saved account already holds the safe result
+                const difficulty = ['EASY', 'MEDIUM', 'HARD'].includes(t.difficulty) ? t.difficulty : 'MEDIUM';
+                const r = MarketPulseGame.settle(pre, {
+                    ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
+                });
+                this.applyAccountState(r.next);
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true });
+                this.saveAccount();
+                this.clearOpenChart();
+            }
+
+            // The open practice chart is saved so a refresh shows the same chart instead of a
+            // free new one. Its pattern is stored only as a one-way tag, so it can't be read.
+            saveOpenChart(scenario) {
+                const { asset, pattern, ...rest } = scenario;
+                SecureStore.set('marketPulseOpenChart', {
+                    market: this.marketCategory,
+                    scenario: { ...rest, symbol: asset.symbol, pk: SecureStore.tag(pattern.id + '|' + scenario.historyCandles[0].open) }
+                });
+            }
+            clearOpenChart() { SecureStore.remove('marketPulseOpenChart'); }
+            takeOpenChart() {
+                const saved = SecureStore.get('marketPulseOpenChart');
+                if (!saved || !saved.scenario) return null;
+                const sc = saved.scenario, gen = this.generator;
+                const okCandles = Array.isArray(sc.historyCandles) && sc.historyCandles.length >= 20
+                    && sc.historyCandles.every(c => c && [c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite));
+                if (!okCandles || !gen.difficultyProfiles[sc.difficulty]) return null;
+                if (!['MIX', 'TECH', 'CRYPTO', 'FOREX'].includes(saved.market)) return null;
+                const asset = Object.values(gen.assets).flat().find(a => a.symbol === sc.symbol);
+                const pattern = gen.patterns.find(p => SecureStore.tag(p.id + '|' + sc.historyCandles[0].open) === sc.pk);
+                if (!asset || !pattern) return null;
+                const { symbol, pk, ...rest } = sc;
+                return { market: saved.market, scenario: { ...rest, asset, pattern } };
+            }
+
             resetAccount() {
                 if (this.revealTimer) clearInterval(this.revealTimer);
+                this.clearPendingTrade();
+                this.clearOpenChart();
+                // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
+                this.achievements.stats.dippedBelow7500 = false;
+                this.achievements.save();
                 this.balance = this.initialBalance;
                 this.wins = 0;
                 this.losses = 0;
@@ -2209,6 +2923,9 @@
 
                 // Check if account needs automatic refill prompt
                 if (this.balance < 10) {
+                    this.phase = 'DEPLETED'; // nothing can be traded until the account is refilled
+                    this.clearOpenChart();
+                    ['btnPredictUp', 'btnPredictDown'].forEach(id => { document.getElementById(id).disabled = true; });
                     this.openModal(
                         'Margin Call — Account Depleted',
                         'Your virtual equity dropped below $10.00. High leverage without strict position sizing can wipe out an account quickly! Ready to refill $10,000 and try again?',
@@ -2217,7 +2934,25 @@
                     return;
                 }
 
-                this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
+                // Reuse the chart that was open before a refresh, if there is one
+                let reopened = this.firstLoad ? this.takeOpenChart() : null;
+                this.firstLoad = false;
+                // A Hard chart left open when Pro ended can't be reopened without Pro
+                if (reopened && reopened.scenario.difficulty === 'HARD' && !Pro.isPro()) reopened = null;
+                if (reopened) {
+                    this.currentScenario = reopened.scenario;
+                    if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
+                        this.marketCategory = reopened.market;
+                        document.getElementById('marketSelector').value = reopened.market;
+                        this.difficulty = reopened.scenario.difficulty;
+                        this.applyDifficultyRules(false);
+                    }
+                } else {
+                    if (!Pro.useChart()) return this.showDailyLimit();
+                    this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
+                    this.saveOpenChart(this.currentScenario);
+                }
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(false);
                 this.hintUsedThisRound = this.chart.showHint && this.difficulty !== 'HARD';
                 const { asset, timeframe, pattern, keyLevel, rsi, historyCandles } = this.currentScenario;
 
@@ -2236,16 +2971,17 @@
 
                 document.getElementById('chartTicker').textContent = asset.symbol;
                 document.getElementById('chartTimeframe').textContent = timeframe;
-                document.getElementById('chartCurrentPrice').textContent = '$' + this.chart.formatPrice(latestClose);
+                document.getElementById('chartCurrentPrice').textContent = '$' + Number(latestClose).toLocaleString('en-US', { minimumFractionDigits: asset.decimals, maximumFractionDigits: asset.decimals });
 
                 const changeEl = document.getElementById('chartSetupChange');
                 changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
                 changeEl.className = `font-mono text-xs font-medium ${pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
                 // Update Hint Banner content
-                document.getElementById('hintTitle').textContent = `Setup Clue: ${pattern.name}`;
+                const hintsAllowed = this.difficulty !== 'HARD';
+                document.getElementById('hintTitle').textContent = hintsAllowed ? `Setup Clue: ${pattern.name}` : 'Hints locked';
                 document.getElementById('hintRsiBadge').textContent = `RSI(14): ${rsi.toFixed(1)}`;
-                document.getElementById('hintDescription').textContent = pattern.hint;
+                document.getElementById('hintDescription').textContent = hintsAllowed ? pattern.hint : '';
 
                 // Render initial historical chart
                 this.chart.resize();
@@ -2253,6 +2989,15 @@
                     keyLevel,
                     keyLevelType: pattern.keyLevelType
                 });
+            }
+
+            // Free players who have used today's charts see the limit card until tomorrow or Pro
+            showDailyLimit() {
+                this.phase = 'LOCKED';
+                this.clearOpenChart();
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => { document.getElementById(id).disabled = true; });
+                document.getElementById('outcomeOverlay').classList.add('hidden');
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(true);
             }
 
             executeTrade(direction) {
@@ -2265,14 +3010,23 @@
                 document.getElementById('btnPredictDown').disabled = true;
                 document.getElementById('btnSkipSetup').disabled = true;
 
-                const { historyCandles, futureCandles, asset, keyLevel, pattern } = this.currentScenario;
+                const { historyCandles, asset, keyLevel, pattern } = this.currentScenario;
                 const entryIndex = historyCandles.length - 1;
                 const entryPrice = historyCandles[entryIndex].close;
+                const futureCandles = this.generator.generateOutcome(this.currentScenario);
+
+                this.clearOpenChart();
+                const finalClose = futureCandles[futureCandles.length - 1].close;
+                this.beginTrade({
+                    direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty: this.difficulty, symbol: asset.symbol, patternName: pattern.name
+                }, finalClose);
 
                 const visibleCandles = [...historyCandles];
                 let step = 0;
 
-                // Show entry line immediately
+                // Show entry line immediately, with the newest candles in view
+                this.chart.showLatest();
                 this.chart.setData(visibleCandles, asset.decimals, {
                     keyLevel,
                     keyLevelType: pattern.keyLevelType,
@@ -2304,37 +3058,20 @@
                         clearInterval(this.revealTimer);
                         this.resolveTrade(direction, entryPrice, futureCandles[futureCandles.length - 1].close);
                     }
-                }, window.mpRevealMs || 220);
+                }, this.hooks.revealMs || 220);
             }
 
             resolveTrade(direction, entryPrice, exitPrice) {
                 this.phase = 'RESULT';
-                const { asset, pattern, rewardMultiplier, difficulty } = this.currentScenario;
+                const { asset, pattern, difficulty } = this.currentScenario;
 
-                const rawMovePct = (exitPrice - entryPrice) / entryPrice;
-                const directionalMovePct = direction === 'UP' ? rawMovePct : -rawMovePct;
-
-                // Scale simulated intraday move based on difficulty reward dynamics
-                const effectiveReturnPct = directionalMovePct * (rewardMultiplier || 3.2) * this.leverage;
-                const allocatedCapital = this.balance * this.allocationPct;
-
-                // Cap maximum loss to allocated margin (isolated margin protection)
-                const rawPnl = allocatedCapital * effectiveReturnPct;
-                const pnl = Math.max(-allocatedCapital, rawPnl);
-
-                const isWin = pnl > 0;
-                this.balance = Math.max(0, this.balance + pnl);
-
-                if (isWin) {
-                    this.wins++;
-                    this.streak++;
-                    if (this.streak > this.bestStreak) this.bestStreak = this.streak;
-                    this.sound.playWin();
-                } else {
-                    this.losses++;
-                    this.streak = 0;
-                    this.sound.playLoss();
-                }
+                const r = MarketPulseGame.settle(this.accountState(), {
+                    direction, entryPrice, exitPrice, allocationPct: this.allocationPct, leverage: this.leverage,
+                    difficulty, symbol: asset.symbol, patternName: pattern.name
+                });
+                const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
+                this.applyAccountState(r.next);
+                if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
                 // Evaluate achievements
                 this.achievements.recordTradeOutcome({
@@ -2347,21 +3084,10 @@
                     usedHint: this.hintUsedThisRound || this.chart.showHint
                 });
 
-                if (window.mpProgress) window.mpProgress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
+                if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
 
-                // Record in history
-                this.tradeHistory.unshift({
-                    symbol: asset.symbol,
-                    direction,
-                    leverage: this.leverage,
-                    difficulty,
-                    movePct: rawMovePct * 100,
-                    pnl,
-                    isWin,
-                    patternName: pattern.name
-                });
-
-                this.updateHUD();
+                this.updateHUD(); // saves the account
+                this.clearPendingTrade();
                 this.updateTicketUI();
                 this.renderTradeHistory();
                 this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl);
@@ -2378,12 +3104,16 @@
                 const roiEl = document.getElementById('outcomeRoi');
                 const expEl = document.getElementById('outcomeExplanation');
 
-                badge.textContent = isWin ? 'PROFIT' : 'STOPPED';
+                badge.textContent = isWin ? 'PROFIT' : 'LOSS';
                 badge.className = `px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
                     isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
                 }`;
 
-                title.textContent = isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position';
+                // Judge the pattern by where price went, not by whether the trade won:
+                // shorting a bullish setup that breaks down is a win, but the pattern failed.
+                const patternWorked = pattern.bias ? (pattern.bias === 'UP') === (rawMovePct > 0) : isWin;
+                title.textContent = !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
+                    : `${pattern.name} ${patternWorked ? 'Played Out' : 'Failed'}`;
 
                 const sign = pnl >= 0 ? '+' : '-';
                 pnlEl.textContent = `${sign}$${Math.abs(pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -2397,15 +3127,16 @@
                 roiEl.className = `font-semibold ${roiPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
                 const expo = this.allocationPct * this.leverage;
-                expEl.textContent = (isWin ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
+                expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
-                if (window.mpJournal) window.mpJournal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
+                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
 
                 overlay.classList.remove('hidden');
             }
 
             updateHUD() {
+                this.saveAccount();
                 document.getElementById('hudBalance').textContent =
                     '$' + this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -2426,7 +3157,7 @@
                 }
 
                 document.getElementById('hudStreak').textContent = this.streak;
-                document.getElementById('hudBestStreak').textContent = `(Best: ${this.bestStreak})`;
+                document.getElementById('hudBestStreak').textContent = `(${this.bestStreak})`;
                 document.getElementById('tradeCountBadge').textContent = `${totalTrades} Trade${totalTrades === 1 ? '' : 's'}`;
             }
 
@@ -2487,24 +3218,25 @@
                     return;
                 }
 
+                const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
                 container.innerHTML = this.tradeHistory.slice(0, 15).map(t => {
                     const sign = t.pnl >= 0 ? '+' : '-';
                     const pnlFormatted = `${sign}$${Math.abs(t.pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
                     const dirBadge = t.direction === 'UP'
                         ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono text-[10px] font-bold">LONG</span>'
                         : '<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-400 font-mono text-[10px] font-bold">SHORT</span>';
-                    const diffTag = t.difficulty ? `<span class="font-mono text-[10px] text-slate-500">• ${t.difficulty[0]}</span>` : '';
+                    const diffTag = t.difficulty ? `<span class="font-mono text-[10px] text-slate-500">• ${esc(String(t.difficulty)[0])}</span>` : '';
 
                     return `
                         <div class="bg-slate-950/90 border border-slate-800/90 rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs">
                             <div>
                                 <div class="flex items-center gap-1.5">
                                     ${dirBadge}
-                                    <span class="font-mono font-bold text-slate-200">${t.symbol}</span>
-                                    <span class="font-mono text-[10px] text-slate-500">${t.leverage}x</span>
+                                    <span class="font-mono font-bold text-slate-200">${esc(t.symbol)}</span>
+                                    <span class="font-mono text-[10px] text-slate-500">${esc(t.leverage)}x</span>
                                     ${diffTag}
                                 </div>
-                                <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[165px]">${t.patternName}</div>
+                                <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[165px]">${esc(t.patternName)}</div>
                             </div>
                             <div class="text-right font-mono">
                                 <div class="font-bold ${t.isWin ? 'text-emerald-400' : 'text-rose-400'}">${pnlFormatted}</div>
@@ -2518,13 +3250,14 @@
 
         // Launch Market Pulse once DOM & Canvas are ready
         window.onload = function () {
+            const hooks = {}; // shared between the modules below; deliberately not on window
             (function () {
             const RANKS = [['Rookie', 0], ['Apprentice', 100], ['Trader', 300], ['Pro', 700], ['Market Wizard', 1500]];
             const LESSONS = [
                 ['Reading a candle', 'Each candle is one time period. The body spans the open to the close and the thin wicks show the high and low. Green means price closed above where it opened; red means it closed lower. Long wicks mean price was pushed away from a level: sellers rejected a high or buyers rejected a low.'],
                 ['Trend and structure', 'An uptrend makes higher highs and higher lows; a downtrend makes lower highs and lower lows. Beginners do best trading with the trend and waiting for structure to break before betting on a reversal.'],
                 ['Support and resistance', 'Support is a price zone where buyers have repeatedly stepped in. Resistance is where sellers have. The more times a level holds, the more traders watch it. Once broken, resistance often becomes support and the other way around. Use the Level and Trend tools to mark them.'],
-                ['Fair value gaps (FVG)', 'A fair value gap is a 3-candle imbalance: the first candle\'s high and the third candle\'s low do not overlap, leaving a zone price moved through quickly. Price often returns to revisit it, so traders watch gaps as zones of interest, not guarantees. On this chart, only open gaps are shown, as soft shaded boxes. Hover a box to see its label.'],
+                ['Fair value gaps (FVG)', 'A fair value gap is a 3-candle imbalance: the first candle\'s high and the third candle\'s low do not overlap, leaving a zone price moved through quickly. Price often returns to revisit it, so traders watch gaps as zones of interest, not guarantees. On this chart, only open gaps are shown, as soft shaded boxes. Tap a box to see its label.'],
                 ['Moving averages', 'The 9 EMA reacts quickly to price; the 21 SMA is smoother. Price above both suggests bullish bias, below both bearish. Crossovers lag behind price, so use them as context rather than exact entry signals.'],
                 ['RSI (momentum)', 'RSI runs from 0 to 100. Above 70 means price has run up hard; below 30 means it has fallen hard. In strong trends RSI can stay extreme for a long time, so overbought does not automatically mean sell.'],
                 ['Volume', 'Volume shows how many shares or contracts traded. Breakouts on rising volume are more convincing than breakouts on thin volume, and big volume at a turning point can signal a real shift.'],
@@ -2532,15 +3265,15 @@
                 ['Moving to real markets', 'Treat this as practice, not a promise of results. Live trading adds fees, slippage, and real emotions. Common next steps: keep a trade journal, paper trade on a broker\'s demo account, then start with very small size. This game is educational and is not financial advice.']
             ];
             const KEY = 'marketPulseXP';
-            const load = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch (e) { return 0; } };
-            const save = (v) => { try { localStorage.setItem(KEY, String(v)); } catch (e) {} };
+            const load = () => { const v = Number(SecureStore.get(KEY)); return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0; };
+            const save = (v) => SecureStore.set(KEY, v);
             let xp = load();
             const rankIdx = (x) => RANKS.reduce((r, [, t], i) => (x >= t ? i : r), 0);
             const toast = (t, big) => {
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-auto bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
+                d.className = 'pointer-events-none bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), big ? 4000 : 2200);
@@ -2562,10 +3295,23 @@
                 <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3 text-xs"><p class="text-slate-500">Educational simulator, not financial advice.</p><button id="mpShare" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer shrink-0">Copy my stats</button></div>
             </div>`;
             document.body.appendChild(modal);
-            modal.querySelector('#mpLessons').innerHTML = LESSONS.map(([t, b]) => `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`).join('');
+            const lessonsEl = modal.querySelector('#mpLessons');
+            const renderLessons = () => {
+                const pro = Pro.isPro();
+                lessonsEl.innerHTML = LESSONS.map(([t, b], i) => (pro || i < PRO_CONFIG.freeLessons)
+                    ? `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`
+                    : `<button type="button" data-pro-lesson class="w-full text-left bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2 cursor-pointer"><span class="text-sm font-semibold text-slate-400">${t}</span><span class="mp-pro-tag">PRO</span></button>`).join('');
+            };
+            renderLessons();
+            Pro.onChange(renderLessons);
+            lessonsEl.addEventListener('click', (e) => { if (e.target.closest('[data-pro-lesson]')) Pro.require('lessons'); });
             const refresh = () => {
                 const i = rankIdx(xp), cur = RANKS[i][1], next = RANKS[i + 1];
-                btn.textContent = 'Learn \u00b7 ' + RANKS[i][0];
+                btn.textContent = 'Learn';
+                const rk = document.createElement('span');
+                rk.className = 'mp-rank';
+                rk.textContent = ' \u00b7 ' + RANKS[i][0];
+                btn.appendChild(rk);
                 modal.querySelector('#mpRankLine').textContent = RANKS[i][0] + ' \u00b7 ' + xp + ' XP' + (next ? ' \u00b7 ' + (next[1] - xp) + ' XP to ' + next[0] : ' \u00b7 top rank reached');
                 modal.querySelector('#mpXpBar').style.width = (next ? ((xp - cur) / (next[1] - cur)) * 100 : 100) + '%';
             };
@@ -2576,10 +3322,10 @@
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
             modal.querySelector('#mpShare').addEventListener('click', async () => {
                 const g = (id) => (document.getElementById(id) || {}).textContent || '--';
-                const text = `Market Pulse \u00b7 ${RANKS[rankIdx(xp)][0]} (${xp} XP)\nBalance ${g('hudBalance')} \u00b7 Return ${g('hudReturn')} \u00b7 Win rate ${g('hudWinRate')} \u00b7 Best streak ${g('hudBestStreak')}`;
+                const text = `Market Pulse \u00b7 ${RANKS[rankIdx(xp)][0]} (${xp} XP)\nBalance ${g('hudBalance')} \u00b7 Return ${g('hudReturn')} \u00b7 Win rate ${g('hudWinRate')} \u00b7 Best streak ${g('hudBestStreak').replace(/[()]/g, '')}`;
                 try { await navigator.clipboard.writeText(text); toast('Stats copied to clipboard'); } catch (e) { toast('Copy is not available here'); }
             });
-            window.mpProgress = {
+            hooks.progress = {
                 award({ isWin, streak, usedHint, exposure }) {
                     const before = rankIdx(xp);
                     const gain = (isWin ? 20 : 5) + (isWin && !usedHint ? 10 : 0) + (isWin ? Math.min(streak || 0, 5) * 2 : 0) + (exposure <= 0.5 ? 5 : 0);
@@ -2622,7 +3368,7 @@
                     <button data-f="win" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Wins</button>
                     <button data-f="loss" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Losses</button>
                     <span class="flex-1"></span>
-                    <button data-act="copy" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
+                    <button data-act="copy" data-pro type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
                     <button data-act="clear" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                 </div>
                 <div id="mpJList" class="px-5 pb-5 overflow-y-auto space-y-2"></div></div>`;
@@ -2649,15 +3395,20 @@
                 const rows = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
                     .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
                 insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
-                const list = entries.filter(e => filter === 'all' || (filter === 'win') === e.win);
-                listEl.innerHTML = list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>';
+                const pro = Pro.isPro();
+                // Free players see their latest entries; older ones stay saved for when they go Pro
+                const visible = pro ? entries : entries.slice(0, PRO_CONFIG.freeJournalEntries);
+                const list = visible.filter(e => filter === 'all' || (filter === 'win') === e.win);
+                const hidden = entries.length - visible.length;
+                listEl.innerHTML = (list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>')
+                    + (hidden > 0 ? `<button type="button" data-act="pro" class="w-full text-left bg-indigo-500/10 border border-indigo-500/30 rounded-lg p-3 text-xs text-indigo-200 cursor-pointer">${hidden} older ${hidden === 1 ? 'entry is' : 'entries are'} saved. <span class="font-semibold underline">Go Pro to see your full journal.</span></button>` : '');
             };
 
             const toast = (t) => {
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-auto bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.className = 'pointer-events-none bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), 2200);
@@ -2671,8 +3422,10 @@
                 if (act === 'close') close();
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
+                else if (act === 'pro') Pro.require('journal');
                 else if (act === 'copy') {
-                    const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${e.tags.length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
+                    if (!Pro.require('journal')) return;
+                    const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${(e.tags || []).length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
                     try { await navigator.clipboard.writeText(text || 'Journal is empty'); toast('Journal copied'); } catch (e) { toast('Copy is not available here'); }
                 } else if (act === 'clear') {
                     if (!clearArmed) { clearArmed = true; t.textContent = 'Click again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
@@ -2709,7 +3462,7 @@
                 f.querySelector('textarea').addEventListener('input', (ev) => { e.note = ev.target.value; saveSoon(); });
             };
 
-            window.mpJournal = {
+            hooks.journal = {
                 log(info) {
                     const e = Object.assign({ id: Date.now() + '' + Math.floor(Math.random() * 1000), t: Date.now(), tags: [], note: '', img: '' }, info);
                     entries.unshift(e);
@@ -2729,13 +3482,17 @@
                     }, 150);
                 }
             };
+            Pro.onChange(render);
             render();
         })();
 
-        window.marketPulse = new MarketPulseGame();
+        const game = new MarketPulseGame(hooks);
+        window.addEventListener('storage', (e) => {
+            if (e.key === 'marketPulseAccount' || e.key === 'marketPulsePendingTrade') location.reload();
+        });
 
         (function () {
-            const g = window.marketPulse, strip = document.getElementById('toolStrip');
+            const g = game, strip = document.getElementById('toolStrip');
             if (!g || !strip) return;
             const mk = (label, tone) => {
                 const b = document.createElement('button');
@@ -2785,18 +3542,19 @@
                 panel.classList.remove('hidden');
                 explainBtn.textContent = 'Hide explanation';
             });
+            hooks.hideExplain = () => { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; };
 
             // How to play guide
             const STEPS = [
                 ['What you are doing', 'Each round shows a chart that ends at "now". Decide whether price will go up or down next, then place a practice trade. It uses pretend money, so nothing is at risk.'],
                 ['Long or Short', 'Long (up) means you make money if price rises. Short (down) means you make money if price falls.'],
                 ['Size and leverage', 'Size is how much of your practice money you put in. Leverage multiplies both gains and losses. While you are learning, use a small size and 1x.'],
-                ['The result', 'The chart reveals the next candles and shows your profit or loss, plus why it played out. Add a quick note in your journal so you remember the lesson.'],
+                ['The result', 'The chart reveals the next candles and shows your profit or loss, plus a possible reason. Practice charts are made up, and patterns here work only a bit more than half the time, so good reads will still lose sometimes. Real markets can be even less predictable.'],
                 ['Not sure?', 'Tap Explain this chart for a plain-English read, or the Pattern Hint. It is fine to skip a setup when nothing looks clear. Choosing when not to trade is a real skill.']
             ];
             const gm = document.createElement('div');
             gm.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
-            gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
+            gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="legal/terms.html" data-legal="terms" class="text-xs text-slate-500 hover:text-slate-300 underline underline-offset-2">Terms and Privacy</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
             document.body.appendChild(gm);
             STEPS.forEach(([t, b], i) => {
                 const li = document.createElement('li');
@@ -2812,20 +3570,85 @@
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeG(); });
             let seen = false;
             try { seen = !!localStorage.getItem('marketPulseSeenGuide'); localStorage.setItem('marketPulseSeenGuide', '1'); } catch (e) {}
-            if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
+            // First launch: the disclaimer and the Terms must be accepted before anything else.
+            // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
+            // and everyone is asked to agree again on their next launch.
+            const TERMS_VERSION = '2026-12-20';
+            const dm = document.createElement('div');
+            dm.id = 'mpDisclaimer';
+            dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            dm.style.zIndex = '60';
+            dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
+                + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Before you start</h3></div>'
+                + '<div class="px-5 py-2 space-y-3 text-sm text-slate-300 leading-relaxed overflow-y-auto">'
+                + '<p>Market Pulse is a practice simulator that uses virtual money. It is for education and entertainment only. You cannot deposit, win or lose real money.</p>'
+                + '<p>Charts may be simulated or use live crypto prices, but every trade is pretend. Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p>'
+                + '<p class="text-xs text-slate-400">You must be 13 or older. By tapping I agree, you accept the <a href="legal/terms.html" data-legal="terms" class="text-indigo-300 underline underline-offset-2">Terms of Use</a> and <a href="legal/privacy.html" data-legal="privacy" class="text-indigo-300 underline underline-offset-2">Privacy Policy</a>.</p>'
+                + '</div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I agree</button></div></div>';
+            document.body.appendChild(dm);
+            let accepted = false;
+            try { accepted = localStorage.getItem('marketPulseAcceptedTerms') === TERMS_VERSION; } catch (e) {}
+            dm.querySelector('button').addEventListener('click', () => {
+                try {
+                    localStorage.setItem('marketPulseAcceptedTerms', TERMS_VERSION);
+                    localStorage.removeItem('marketPulseAcceptedDisclaimer'); // replaced by the versioned key above
+                } catch (e) {}
+                dm.classList.add('hidden');
+                if (!seen) gm.classList.remove('hidden');
+            });
+            if (!accepted) dm.classList.remove('hidden');
+            else if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
+        })();
+
+        // Terms of Use and Privacy Policy viewer. Any element with data-legal="terms" or
+        // data-legal="privacy" opens it; the pages themselves live in www/legal/.
+        (function () {
+            const modal = document.getElementById('legalModal');
+            const frame = document.getElementById('legalFrame');
+            if (!modal || !frame) return;
+            const tabs = [...modal.querySelectorAll('[data-doc]')];
+            const ON = ['bg-indigo-600', 'text-white', 'border-indigo-500'];
+            const OFF = ['bg-slate-850', 'hover:bg-slate-800', 'text-slate-300'];
+            const show = (doc) => {
+                if (doc !== 'terms' && doc !== 'privacy') return;
+                frame.src = 'legal/' + doc + '.html';
+                tabs.forEach(t => {
+                    const on = t.dataset.doc === doc;
+                    t.setAttribute('aria-selected', String(on));
+                    ON.forEach(c => t.classList.toggle(c, on));
+                    OFF.forEach(c => t.classList.toggle(c, !on));
+                });
+                modal.classList.remove('hidden');
+            };
+            const close = () => modal.classList.add('hidden');
+            document.addEventListener('click', (e) => {
+                const link = e.target.closest('[data-legal]');
+                if (!link) return;
+                e.preventDefault();
+                show(link.dataset.legal);
+            });
+            tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.doc)));
+            document.getElementById('btnCloseLegal').addEventListener('click', close);
+            modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
         })();
 
         (function () {
-            const g = window.marketPulse, strip = document.getElementById('toolStrip');
+            const g = game, strip = document.getElementById('toolStrip');
             if (!g || !strip) return;
             const SPEEDS = { Slow: [900, 1200], Normal: [220, 600], Fast: [110, 250] }; // [trade reveal ms, replay ms]
-            window.mpRevealMs = SPEEDS.Slow[0];
+            let speed = 'Normal';
+            try { const v = localStorage.getItem('marketPulseSpeed'); if (SPEEDS[v]) speed = v; } catch (e) {}
+            hooks.revealMs = SPEEDS[speed][0];
             const sel = document.createElement('select');
             sel.title = 'Chart speed';
             sel.className = 'bg-slate-850 text-slate-300 text-xs rounded-lg px-2 py-1 border border-slate-700/80 cursor-pointer';
             Object.keys(SPEEDS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = 'Speed: ' + k; sel.appendChild(o); });
-            sel.value = 'Slow';
-            sel.addEventListener('change', () => { window.mpRevealMs = SPEEDS[sel.value][0]; });
+            sel.value = speed;
+            sel.addEventListener('change', () => {
+                hooks.revealMs = SPEEDS[sel.value][0];
+                try { localStorage.setItem('marketPulseSpeed', sel.value); } catch (e) {}
+            });
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-850 hover:bg-slate-800 text-slate-300 border-slate-700/80';
@@ -2856,7 +3679,707 @@
                 timer = setTimeout(tick, SPEEDS[sel.value][1]);
             });
         })();
+
+        // ==========================================
+        // 6. LIVE CRYPTO MODE (real prices, paper money)
+        //    Crypto: Coinbase public feed (no key, 24/7)
+        // ==========================================
+        (function () {
+            const g = game, sel = document.getElementById('marketSelector');
+            if (!g || !sel) return;
+            const $ = (id) => document.getElementById(id);
+            const LIST = [
+                ['crypto', 'BTC-USD', 'Bitcoin', 'BTC / USD'],
+                ['crypto', 'ETH-USD', 'Ethereum', 'ETH / USD'],
+                ['crypto', 'SOL-USD', 'Solana', 'SOL / USD']
+            ];
+            const HORIZON_MIN = 5, WINDOW = 48, MAX_KEEP = 300;
+
+            const og = document.createElement('optgroup');
+            og.label = 'Live crypto (real prices)';
+            LIST.forEach(([kind, id, name]) => {
+                const o = document.createElement('option');
+                o.value = 'LIVE:' + kind + ':' + id;
+                o.textContent = '🔴 Live ' + name + ' (24/7)';
+                og.appendChild(o);
+            });
+            sel.appendChild(og);
+
+            // Status pill next to the ticker
+            const pill = document.createElement('span');
+            pill.className = 'hidden text-[10px] font-mono uppercase font-bold px-1.5 py-0.5 rounded border';
+            $('chartDiffBadge').after(pill);
+            const setPill = (text, tone) => {
+                pill.textContent = text;
+                pill.className = 'text-[10px] font-mono uppercase font-bold px-1.5 py-0.5 rounded border ' + (tone === 'ok'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                    : tone === 'bad' ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-amber-500/15 text-amber-300 border-amber-500/30');
+            };
+
+            // Notice line under the tool strip
+            const note = document.createElement('div');
+            note.className = 'hidden bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-300 leading-relaxed';
+            $('toolStrip').after(note);
+            const setNote = (t) => { note.textContent = t || ''; note.classList.toggle('hidden', !t); };
+
+            // "Close trade now" button
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'hidden w-full mt-2 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition cursor-pointer';
+            $('btnSkipSetup').after(closeBtn);
+
+            // Remove the stock-price key that older versions saved on this device
+            try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
+
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, trade: null, clock: null, raf: 0 };
+            // Trades only open or close on a price from the live feed in the last few seconds,
+            // never on an old price while the feed is reconnecting
+            const FRESH_MS = 8000;
+            const fresh = () => S.last > 0 && Date.now() - S.lastAt < FRESH_MS && S.ws && S.ws.readyState === 1;
+
+            const bucket = (ms) => Math.floor(ms / 60000) * 60;
+            const tick = (price, ms, size) => {
+                if (!(price > 0)) return;
+                const t = bucket(ms || Date.now()), c = S.candles, L = c[c.length - 1];
+                if (L && L.time === t) {
+                    L.high = Math.max(L.high, price); L.low = Math.min(L.low, price); L.close = price; L.volume += size || 0;
+                } else if (!L || t > L.time) {
+                    const o = L ? L.close : price;
+                    c.push({ time: t, open: o, high: Math.max(o, price), low: Math.min(o, price), close: price, volume: size || 0 });
+                    if (c.length > MAX_KEEP) { const cut = c.length - MAX_KEEP; c.splice(0, cut); if (S.trade) S.trade.absIdx -= cut; }
+                }
+                S.last = price;
+                S.lastAt = Date.now();
+                if (!S.raf) S.raf = requestAnimationFrame(() => { S.raf = 0; draw(); });
+            };
+
+            const draw = () => {
+                if (!S.on) return;
+                const c = S.candles;
+                if (!c.length) {
+                    g.chart.setData([], 2, {});
+                    $('chartCurrentPrice').textContent = '--';
+                    $('chartSetupChange').textContent = '';
+                    return;
+                }
+                let view, meta = {};
+                if (S.trade) {
+                    const start = Math.max(0, S.trade.absIdx - (WINDOW - 1));
+                    view = c.slice(start, start + 56);
+                    meta = { entryIndex: S.trade.absIdx - start, entryPrice: S.trade.entry, tradeDirection: S.trade.dir };
+                } else {
+                    view = c.slice(-WINDOW);
+                }
+                meta.drawKey = 'live:' + S.id;
+                g.chart.setData(view.map((x, i) => ({ index: i, time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: Math.round(x.volume * 1000) / 1000 })), 2, meta);
+                const first = view[0].close, lastP = S.last || view[view.length - 1].close, pct = (lastP - first) / first * 100;
+                $('chartCurrentPrice').textContent = '$' + g.chart.formatPrice(lastP);
+                const ch = $('chartSetupChange');
+                ch.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+                ch.className = 'font-mono text-xs font-medium ' + (pct >= 0 ? 'text-emerald-400' : 'text-rose-400');
+                if (S.trade) updateTradeUI();
+            };
+
+            const fetchJSON = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+
+            const connect = async () => {
+                const gen = ++S.gen;
+                disconnect(false);
+                S.candles = []; S.last = null; S.lastAt = 0;
+                setPill('Connecting', 'wait'); setNote('');
+                draw();
+                try {
+                    const rows = await fetchJSON('https://api.exchange.coinbase.com/products/' + S.id + '/candles?granularity=60');
+                    if (gen !== S.gen) return;
+                    S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
+                    S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
+                    if (S.trade) { // the candle list was reloaded, so find the entry candle again
+                        let i = S.candles.length - 1;
+                        while (i > 0 && S.candles[i].time > S.trade.at) i--;
+                        S.trade.absIdx = Math.max(0, i);
+                    }
+                    draw();
+                } catch (e) { if (gen === S.gen) return fail(); }
+                openSocket(gen, 'wss://ws-feed.exchange.coinbase.com',
+                    () => ({ type: 'subscribe', product_ids: [S.id], channels: ['ticker'] }),
+                    (m) => { if (m.type === 'ticker' && m.product_id === S.id) tick(+m.price, Date.parse(m.time) || Date.now(), +m.last_size || 0); });
+            };
+
+            const openSocket = (gen, url, sub, onMsg) => {
+                if (gen !== S.gen) return;
+                let ws;
+                try { ws = new WebSocket(url); } catch (e) { return fail(); }
+                S.ws = ws;
+                ws.onopen = () => {
+                    if (gen !== S.gen) return ws.close();
+                    S.retry = 0;
+                    ws.send(JSON.stringify(sub()));
+                    setPill('Live', 'ok');
+                };
+                ws.onmessage = (ev) => { if (gen !== S.gen) return; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
+                ws.onclose = () => {
+                    if (gen !== S.gen || !S.on) return;
+                    setPill('Reconnecting', 'wait');
+                    const wait = Math.min(30000, 1000 * Math.pow(2, S.retry++));
+                    S.retryTimer = setTimeout(() => openSocket(gen, url, sub, onMsg), wait);
+                };
+            };
+
+            const disconnect = (bump) => {
+                if (bump) S.gen++;
+                clearTimeout(S.retryTimer);
+                if (S.ws) { try { S.ws.onclose = null; S.ws.close(); } catch (e) {} S.ws = null; }
+            };
+
+            const fail = () => {
+                setPill('Offline', 'bad');
+                clearTimeout(S.retryTimer);
+                S.retryTimer = setTimeout(() => { if (S.on) connect(); }, 15000);
+                setNote('Live prices could not load. Check your internet connection. Some networks and web previews block live prices. The practice charts still work.');
+            };
+
+            // ---------- trading on live prices ----------
+            const money = (v) => (v >= 0 ? '+' : '-') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            const pnlNow = () => {
+                const t = S.trade, move = (S.last - t.entry) / t.entry, dirMove = t.dir === 'UP' ? move : -move;
+                return Math.max(-t.alloc, t.alloc * dirMove * g.leverage);
+            };
+            const updateTradeUI = () => {
+                const t = S.trade; if (!t) return;
+                const left = Math.max(0, t.endsAt - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+                $('horizonLabel').textContent = left > 0 ? 'Closes in ' + m + ':' + String(s).padStart(2, '0') : 'Closing...';
+                if (left <= 0 && lateCandle(t)) return finish();
+                if (!fresh()) { closeBtn.textContent = 'Waiting for the live price...'; closeBtn.disabled = true; return; }
+                closeBtn.disabled = false;
+                closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
+                // Keep the open trade saved at the latest price, so closing the app settles it there
+                g.savePendingTrade({ pre: t.pre, trade: { ...t.record, exitPrice: S.last } });
+                if (left <= 0) finish();
+            };
+
+            const startTrade = (dir) => {
+                if (g.phase !== 'READY' || !S.candles.length) return;
+                if (!fresh()) { setNote('Waiting for a fresh live price before opening a trade.'); return; }
+                setNote('');
+                g.phase = 'ANIMATING';
+                g.sound.playClick();
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
+                S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
+                S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
+                S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
+                closeBtn.classList.remove('hidden');
+                clearInterval(S.clock);
+                S.clock = setInterval(updateTradeUI, 1000);
+                g.chart.showLatest();
+                draw();
+            };
+
+            // If the app was asleep when time ran out, the price from that minute is used
+            const lateCandle = (t) => Date.now() - t.endsAt > 60000 && S.candles.find(x => x.time === bucket(t.endsAt));
+            const finish = () => {
+                const t = S.trade; if (!t) return;
+                const late = lateCandle(t);
+                if (!late && !fresh()) return; // wait for a real price
+                clearInterval(S.clock); S.clock = null;
+                closeBtn.classList.add('hidden');
+                const exit = late ? late.close : S.last, move = (exit - t.entry) / t.entry * 100, mins = Math.max(1, Math.round((Math.min(Date.now(), t.endsAt) - (t.endsAt - HORIZON_MIN * 60000)) / 60000));
+                g.currentScenario = {
+                    live: true,
+                    asset: { symbol: S.label + ' (live)', decimals: 2 },
+                    difficulty: g.difficulty,
+                    pattern: {
+                        name: 'Live ' + S.label + ' trade',
+                        winExplanation: 'The real ' + S.label + ' price moved ' + Math.abs(move).toFixed(3) + '% your way in about ' + mins + ' min. Real markets move in small steps, so profits come from size, patience and many good decisions, not one big win.',
+                        lossExplanation: 'The real ' + S.label + ' price moved ' + Math.abs(move).toFixed(3) + '% against you in about ' + mins + ' min. Real price action is noisy over short periods, which is why traders plan their exit before they enter.'
+                    }
+                };
+                S.trade = null;
+                draw();
+                $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
+                g.resolveTrade(t.dir, t.entry, exit);
+            };
+            closeBtn.addEventListener('click', finish);
+
+            // ---------- hook into the game ----------
+            const origLoad = g.loadNewScenario.bind(g);
+            const origTrade = g.executeTrade.bind(g);
+
+            const enter = (kind, id) => {
+                const item = LIST.find(x => x[0] === kind && x[1] === id);
+                const changed = !S.on || S.kind !== kind || S.id !== id;
+                S.on = true; S.kind = kind; S.id = id; S.label = item ? item[3].split(' / ')[0] : id;
+                if (g.revealTimer) clearInterval(g.revealTimer);
+                if (S.trade) { // only an account reset gets here mid-trade: that trade is cancelled
+                    clearInterval(S.clock); S.clock = null; S.trade = null;
+                    closeBtn.classList.add('hidden');
+                    g.clearPendingTrade();
+                }
+                g.phase = 'READY';
+                if (g.balance < 10) return origLoad(); // shows the refill dialog
+                $('outcomeOverlay').classList.add('hidden');
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(x => $(x).disabled = false);
+                $('chartTicker').textContent = item ? item[3] : id;
+                $('chartTimeframe').textContent = '1M';
+                $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
+                $('hintTitle').textContent = 'Live market';
+                $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
+                try { $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(S.candles.slice(-WINDOW), 14).toFixed(1); } catch (e) {}
+                g.hintUsedThisRound = false;
+                g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
+                g.chart.resize();
+                if (changed) connect(); else draw();
+            };
+
+            const leave = () => {
+                if (!S.on) return;
+                S.on = false;
+                disconnect(true);
+                if (S.trade) g.clearPendingTrade();
+                clearInterval(S.clock); S.clock = null; S.trade = null;
+                closeBtn.classList.add('hidden');
+                pill.className = 'hidden';
+                setNote('');
+                $('horizonLabel').textContent = 'Horizon: 8 Candles';
+            };
+
+            g.loadNewScenario = function () {
+                if (hooks.hideExplain) hooks.hideExplain();
+                const v = String(g.marketCategory || '');
+                if (v.startsWith('LIVE:')) { const [, kind, id] = v.split(':'); return enter(kind, id); }
+                leave();
+                return origLoad();
+            };
+            g.executeTrade = function (dir) {
+                if (S.on) return startTrade(dir);
+                return origTrade(dir);
+            };
+            // If the market changes mid-trade, the live trade still finishes on its own clock.
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible' && S.on && S.ws && S.ws.readyState > 1) connect();
+            });
+        })();
+
+        // ==========================================
+        // 7. PHONE LAYOUT: Long/Short pinned under the chart, tools tucked away
+        // ==========================================
+        (function () {
+            // iOS fires gesture events for pinches, and dblclick for a double tap
+            ['gesturestart', 'gesturechange', 'dblclick'].forEach(t => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+
+            const g = game, $ = (id) => document.getElementById(id);
+            const strip = $('toolStrip'), bar = $('chartBar'), wrap = $('chartWrapper');
+            if (!g || !strip || !bar || !wrap) return;
+
+            const toolsBtn = document.createElement('button');
+            toolsBtn.type = 'button';
+            toolsBtn.id = 'mpToolsBtn';
+            toolsBtn.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer bg-slate-850 text-slate-300 border-slate-700/80';
+            $('toggleHint').parentElement.appendChild(toolsBtn);
+            const panel = document.createElement('div');
+            panel.id = 'mpToolsPanel';
+            const row = document.createElement('div');
+            row.id = 'mpToolsRow';
+            panel.appendChild(row);
+            bar.after(panel);
+            const setTools = (open) => {
+                panel.classList.toggle('open', open);
+                toolsBtn.textContent = open ? 'Close tools' : 'Tools';
+                toolsBtn.setAttribute('aria-expanded', String(open));
+            };
+            toolsBtn.addEventListener('click', () => setTools(!panel.classList.contains('open')));
+            setTools(false);
+
+            const dock = document.createElement('div');
+            dock.id = 'tradeDock';
+            dock.innerHTML = '<div id="mpDockTop"><button type="button" id="mpDockSize"></button></div><div id="mpDockBtns"></div>';
+            document.body.appendChild(dock);
+            const sizeBtn = $('mpDockSize');
+            const ticket = $('sizeButtons').closest('.rounded-xl');
+            sizeBtn.addEventListener('click', () => {
+                const y = ticket.getBoundingClientRect().top + window.scrollY - 70;
+                window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+            });
+            const summary = () => {
+                const h = $('horizonLabel').textContent;
+                sizeBtn.textContent = h.startsWith('Closes') ? h : Math.round(g.allocationPct * 100) + '% \u00b7 ' + g.leverage + 'x';
+                if (!h.startsWith('Closes')) { const u = document.createElement('u'); u.textContent = 'Change'; sizeBtn.appendChild(u); }
+            };
+            const mo = new MutationObserver(summary);
+            ['allocationDollar', 'buyingPowerLabel', 'horizonLabel'].forEach(id => mo.observe($(id), { childList: true, characterData: true, subtree: true }));
+            summary();
+
+            // [element, phone parent]; each one returns to its original spot on wider screens
+            const explainBtn = [...strip.querySelectorAll('button')].find(b => b.textContent === 'Explain this chart');
+            const closeBtn = $('btnSkipSetup').nextElementSibling;
+            const moves = [
+                [$('difficultyGroup'), panel, true],
+                [$('toggleChartType'), row], [$('toggleMA'), row], [$('toggleVolume'), row],
+                [explainBtn, toolsBtn.parentElement, false, toolsBtn],
+                [strip, panel],
+                [$('btnSkipSetup'), $('mpDockTop')],
+                [$('btnPredictUp').parentElement, $('mpDockBtns')],
+                [closeBtn, dock]
+            ].filter(m => m[0]).map(([el, to, first, before]) => ({ el, to, first, before, home: document.createComment('') }));
+            moves.forEach(m => m.el.before(m.home));
+
+            const mq = window.matchMedia('(max-width: 639px)');
+            let lastH = 0;
+            const fit = () => {
+                if (!mq.matches) { lastH = 0; g.chart.resize(); g.chart.render(); return; }
+                const dockH = dock.offsetHeight;
+                const top = wrap.getBoundingClientRect().top + window.scrollY;
+                const h = Math.round(Math.max(240, window.innerHeight - dockH - top - 8));
+                document.documentElement.style.setProperty('--dockH', dockH + 'px');
+                if (h === lastH) return;
+                lastH = h;
+                document.documentElement.style.setProperty('--chartH', h + 'px');
+                g.chart.resize();
+                g.chart.render();
+            };
+            const place = () => {
+                moves.forEach(m => {
+                    if (!mq.matches) m.home.after(m.el);
+                    else if (m.first) m.to.prepend(m.el);
+                    else m.to.insertBefore(m.el, m.before || null);
+                });
+                lastH = 0;
+                fit();
+            };
+            mq.addEventListener('change', place);
+            window.addEventListener('resize', fit);
+            place();
+            [100, 400, 1200, 3000].forEach(ms => setTimeout(fit, ms));
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fit(); });
+            if (window.ResizeObserver) {
+                const ro = new ResizeObserver(() => requestAnimationFrame(fit));
+                const box = { box: 'border-box' }; // padding changes too: iOS can report the notch size late
+                ro.observe(dock, box);
+                ro.observe(document.querySelector('header'), box);
+                [...wrap.parentElement.children].forEach(el => { if (el !== wrap) ro.observe(el, box); });
+            }
+        })();
+        // ==========================================
+        // 8. MARKET PULSE PRO: paywall, Go Pro button and the free limits
+        // ==========================================
+        (function () {
+            if (!Pro.enabled) return; // no RevenueCat key yet: no paywall, everything unlocked
+            const g = game, $ = (id) => document.getElementById(id);
+            const sel = $('marketSelector');
+            const FREE = PRO_CONFIG.freeChartsPerDay;
+            const REASONS = {
+                hard: 'Hard mode is part of Pro.',
+                leverage: '5x leverage is part of Pro.',
+                live: 'Live crypto is part of Pro.',
+                tools: 'Auto FVG, FVG Box, Fib and Measure are part of Pro.',
+                journal: 'Your full trade journal and export are part of Pro.',
+                lessons: 'Every Trading Academy lesson comes with Pro.',
+                charts: 'You\u2019ve used today\u2019s ' + FREE + ' free charts.'
+            };
+            const BENEFITS = [
+                ['Unlimited charts', 'Free players get ' + FREE + ' a day.'],
+                ['Hard mode and 5x leverage', 'Fakeouts, stop hunts and no hints.'],
+                ['Live crypto', 'Practice on real BTC, ETH and SOL prices.'],
+                ['Pro chart tools', 'Auto FVG, FVG Box, Fib and Measure.'],
+                ['Full journal and every lesson', 'Your whole trade history, plus export.']
+            ];
+            const toast = (t) => {
+                const c = $('toastContainer');
+                if (!c) return;
+                const d = document.createElement('div');
+                d.className = 'pointer-events-none bg-slate-950/95 border border-emerald-500/40 text-emerald-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.textContent = t;
+                c.appendChild(d);
+                setTimeout(() => d.remove(), 3200);
+            };
+            const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+            // Pro-only controls show a small PRO tag while locked (see [data-pro] in the styles)
+            const hardBtn = document.querySelector('.diff-btn[data-diff="HARD"]');
+            if (hardBtn) hardBtn.setAttribute('data-pro', '');
+            document.querySelectorAll('.lev-btn').forEach(b => { if (parseInt(b.dataset.lev, 10) > 2) b.setAttribute('data-pro', ''); });
+            const liveOpts = [...sel.querySelectorAll('option')].filter(o => o.value.startsWith('LIVE:'));
+            liveOpts.forEach(o => { o.dataset.label = o.textContent; });
+
+            // Go Pro button, first in the header's button row
+            const proBtn = document.createElement('button');
+            proBtn.type = 'button';
+            proBtn.id = 'mpProBtn';
+            $('btnAchievements').parentElement.prepend(proBtn);
+
+            // Shown over the chart once today's free charts are used
+            const limit = document.createElement('div');
+            limit.id = 'mpDailyLimit';
+            limit.className = 'hidden absolute inset-0 z-20 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4';
+            limit.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Daily limit reached</div>
+                <h3 class="text-lg font-bold text-white mt-1">That\u2019s today\u2019s ${FREE} free charts</h3>
+                <p class="text-xs text-slate-400 leading-relaxed mt-2">Your free charts come back at midnight. Go Pro for unlimited charts, Hard mode, 5x leverage and live crypto.</p>
+                <button type="button" data-act="pro" class="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">See Pro</button>
+            </div>`;
+            $('chartWrapper').appendChild(limit);
+            limit.querySelector('[data-act="pro"]').addEventListener('click', () => open('charts'));
+            let warned = -1;
+            hooks.dailyLimit = (on) => {
+                limit.classList.toggle('hidden', !on);
+                if (on || Pro.isPro()) return;
+                const left = Pro.chartsLeft();
+                if ((left === 5 || left === 1) && left !== warned) {
+                    warned = left;
+                    toast(left === 1 ? 'Last free chart for today' : left + ' free charts left today');
+                }
+            };
+            if (g.phase === 'LOCKED') hooks.dailyLimit(true);
+            // A new day brings new charts, even if the app stayed open overnight
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible') return;
+                Pro.refresh();
+                if (g.phase === 'LOCKED' && Pro.chartsLeft() > 0) g.loadNewScenario();
+            });
+
+            // ---------- Paywall ----------
+            const modal = document.createElement('div');
+            modal.id = 'mpPaywall';
+            modal.setAttribute('role', 'dialog');
+            modal.setAttribute('aria-modal', 'true');
+            modal.setAttribute('aria-labelledby', 'mpPwTitle');
+            modal.className = 'hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4';
+            modal.style.zIndex = '60';
+            modal.innerHTML = `<div class="mp-pw-card bg-slate-900 border border-slate-700 w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl">
+                <div class="p-5 pb-3 flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Market Pulse Pro</div>
+                        <h3 id="mpPwTitle" class="text-xl font-bold text-white mt-1">Practice without limits</h3>
+                        <p id="mpPwReason" class="text-xs text-slate-400 mt-1"></p>
+                    </div>
+                    <button type="button" data-pw="close" aria-label="Close" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
+                </div>
+                <div id="mpPwOffer">
+                    <ul class="px-5 space-y-2.5">${BENEFITS.map(([t, d]) => `<li class="flex gap-2.5"><svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><div><div class="text-sm font-semibold text-slate-100">${t}</div><div class="text-xs text-slate-400">${d}</div></div></li>`).join('')}</ul>
+                    <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
+                    <div class="px-5 pt-4">
+                        <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
+                        <p id="mpPwFine" class="text-[11px] text-slate-500 leading-relaxed mt-3"></p>
+                    </div>
+                </div>
+                <div id="mpPwMember" class="hidden px-5">
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
+                        <div class="text-sm font-bold text-emerald-300">Pro is active</div>
+                        <p id="mpPwMemberLine" class="text-xs text-slate-300 mt-1"></p>
+                    </div>
+                    <button type="button" data-pw="manage" class="mt-3 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
+                </div>
+                <p id="mpPwMsg" role="status" class="px-5 pt-3 text-xs text-center text-slate-300 min-h-[1rem]"></p>
+                <div class="px-5 pt-2 pb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <button type="button" data-pw="restore" class="underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
+                    <a href="#" data-legal="terms" class="underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
+                    <a href="#" data-legal="privacy" class="underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
+                </div>
+            </div>`;
+            document.body.appendChild(modal);
+            const plansEl = $('mpPwPlans'), fineEl = $('mpPwFine'), msgEl = $('mpPwMsg');
+            const buyBtn = modal.querySelector('[data-pw="buy"]'), restoreBtn = modal.querySelector('[data-pw="restore"]');
+            let plans = [], chosen = 0, busy = false, loadId = 0;
+
+            const setMsg = (t, bad) => { msgEl.textContent = t || ''; msgEl.classList.toggle('text-rose-300', !!bad); msgEl.classList.toggle('text-slate-300', !bad); };
+            const setBusy = (on) => { busy = on; buyBtn.disabled = on || !plans.length; restoreBtn.disabled = on; };
+            const trialDays = (p) => {
+                const i = p.product && p.product.introPrice;
+                if (!i || i.price !== 0 || !p.trialOk) return 0;
+                const n = i.periodNumberOfUnits || 1;
+                return i.periodUnit === 'WEEK' ? n * 7 : i.periodUnit === 'MONTH' ? n * 30 : i.periodUnit === 'DAY' ? n : 0;
+            };
+            const per = (p) => (p.kind === 'annual' ? 'year' : 'month');
+
+            const renderPlans = () => {
+                plansEl.textContent = '';
+                plans.forEach((p, i) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.setAttribute('role', 'radio');
+                    b.setAttribute('aria-checked', String(i === chosen));
+                    b.className = 'w-full text-left rounded-xl border px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition '
+                        + (i === chosen ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 bg-slate-950/50 hover:border-slate-600');
+                    const left = document.createElement('div');
+                    const t = document.createElement('div');
+                    t.className = 'text-sm font-bold text-white flex items-center gap-2';
+                    t.textContent = p.kind === 'annual' ? 'Yearly' : 'Monthly';
+                    if (p.save) {
+                        const s = document.createElement('span');
+                        s.className = 'text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                        s.textContent = 'SAVE ' + p.save + '%';
+                        t.appendChild(s);
+                    }
+                    const d = document.createElement('div');
+                    d.className = 'text-xs text-slate-400 mt-0.5';
+                    const days = trialDays(p);
+                    d.textContent = (days ? days + '-day free trial, then ' : '') + p.product.priceString + ' per ' + per(p)
+                        + (p.kind === 'annual' && p.product.pricePerMonthString ? ' (' + p.product.pricePerMonthString + '/mo)' : '');
+                    left.append(t, d);
+                    const dot = document.createElement('span');
+                    dot.className = 'w-4 h-4 rounded-full border-2 shrink-0 ' + (i === chosen ? 'border-emerald-400 bg-emerald-400' : 'border-slate-600');
+                    b.append(left, dot);
+                    b.addEventListener('click', () => { if (busy) return; chosen = i; renderPlans(); });
+                    plansEl.appendChild(b);
+                });
+                const p = plans[chosen];
+                if (!p) { fineEl.textContent = ''; buyBtn.textContent = 'Continue'; setBusy(busy); return; }
+                const days = trialDays(p), price = p.product.priceString + ' per ' + per(p);
+                buyBtn.textContent = days ? 'Start ' + days + '-day free trial' : 'Subscribe for ' + price;
+                fineEl.textContent = (days
+                    ? 'Free for ' + days + ' days, then ' + price + '. Payment is charged to your Apple ID account when the trial ends. '
+                    : price + '. Payment is charged to your Apple ID account when you confirm. ')
+                    + 'The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings.';
+                setBusy(busy);
+            };
+
+            const showNotice = (text, retry) => {
+                plans = [];
+                plansEl.textContent = '';
+                const n = document.createElement('div');
+                n.className = 'rounded-xl border border-slate-700 bg-slate-950/50 px-4 py-3 text-xs text-slate-300 text-center';
+                n.textContent = text;
+                if (retry) {
+                    const r = document.createElement('button');
+                    r.type = 'button';
+                    r.className = 'block mx-auto mt-2 underline underline-offset-2 text-emerald-300 cursor-pointer';
+                    r.textContent = 'Try again';
+                    r.addEventListener('click', loadPlans);
+                    n.appendChild(r);
+                }
+                plansEl.appendChild(n);
+                fineEl.textContent = '';
+                buyBtn.textContent = 'Continue';
+                setBusy(busy);
+            };
+
+            async function loadPlans() {
+                if (!Pro.canBuy()) return showNotice('Pro is available in the Market Pulse app for iPhone and iPad.');
+                const id = ++loadId;
+                showNotice('Loading prices\u2026');
+                const o = await Pro.offerings();
+                if (id !== loadId) return;
+                if (!o) return showNotice('Prices couldn\u2019t load. Check your connection and try again.', true);
+                const list = [];
+                if (o.annual) list.push({ kind: 'annual', pkg: o.annual, product: o.annual.product });
+                if (o.monthly) list.push({ kind: 'monthly', pkg: o.monthly, product: o.monthly.product });
+                const elig = await Pro.trialEligible(list.map(p => p.product.identifier));
+                if (id !== loadId) return;
+                list.forEach(p => { p.trialOk = elig[p.product.identifier] !== false; });
+                if (o.annual && o.monthly && o.monthly.product.price > 0) {
+                    const save = Math.floor(100 * (1 - o.annual.product.price / (o.monthly.product.price * 12)));
+                    if (save > 0) list[0].save = save;
+                }
+                plans = list;
+                chosen = 0;
+                renderPlans();
+            }
+
+            const renderMember = () => {
+                const s = Pro.status();
+                $('mpPwMemberLine').textContent = s.trial
+                    ? 'Free trial' + (s.willRenew ? ', then your plan starts on ' : ' ends on ') + fmtDate(s.expires) + '.'
+                    : (s.willRenew ? 'Renews on ' : 'Ends on ') + fmtDate(s.expires) + '.';
+            };
+
+            let lastFocus = null;
+            function open(feature) {
+                lastFocus = document.activeElement;
+                const pro = Pro.isPro();
+                $('mpPwOffer').classList.toggle('hidden', pro);
+                $('mpPwMember').classList.toggle('hidden', !pro);
+                $('mpPwTitle').textContent = pro ? 'You\u2019re on Pro' : 'Practice without limits';
+                $('mpPwReason').textContent = pro ? 'Thanks for supporting Market Pulse.' : (REASONS[feature] || 'Everything in Market Pulse, unlocked.');
+                setMsg('');
+                if (pro) renderMember(); else loadPlans();
+                modal.classList.remove('hidden');
+                modal.querySelector('[data-pw="close"]').focus();
+            }
+            const close = () => {
+                if (modal.classList.contains('hidden')) return;
+                loadId++;
+                modal.classList.add('hidden');
+                if (lastFocus && lastFocus.focus) lastFocus.focus();
+            };
+            Pro.setPaywall(open);
+            proBtn.addEventListener('click', () => { g.sound.playClick(); open(); });
+            modal.addEventListener('click', (e) => { if (e.target === modal && !busy) close(); });
+            modal.querySelector('[data-pw="close"]').addEventListener('click', () => { if (!busy) close(); });
+            // Capture phase, so an open Terms page closes first and the paywall stays put
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !busy && $('legalModal').classList.contains('hidden')) close(); }, true);
+
+            buyBtn.addEventListener('click', async () => {
+                const p = plans[chosen];
+                if (!p || busy) return;
+                setBusy(true);
+                setMsg('Connecting to the App Store\u2026');
+                try {
+                    const r = await Pro.buy(p.pkg);
+                    if (r === true) { close(); toast('Welcome to Pro. Everything is unlocked.'); }
+                    else if (r === null) setMsg('');
+                    else setMsg('Your purchase went through, but Pro hasn\u2019t switched on yet. Tap Restore Purchases.', true);
+                } catch (e) {
+                    setMsg((e && e.message) || 'Something went wrong. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            restoreBtn.addEventListener('click', async () => {
+                if (busy) return;
+                if (!Pro.canBuy()) return setMsg('Restore works in the Market Pulse app for iPhone and iPad.');
+                setBusy(true);
+                setMsg('Checking your purchases\u2026');
+                try {
+                    if (await Pro.restore()) { close(); toast('Pro restored. Welcome back.'); }
+                    else setMsg('No active Pro subscription was found for this Apple ID.');
+                } catch (e) {
+                    setMsg((e && e.message) || 'Restore didn\u2019t work. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            modal.querySelector('[data-pw="manage"]').addEventListener('click', () => {
+                window.open(Pro.status().manageUrl || 'https://apps.apple.com/account/subscriptions', '_blank');
+            });
+
+            // ---------- Keep the app in step with Pro ----------
+            let wasPro = null;
+            const sync = () => {
+                const pro = Pro.isPro();
+                document.documentElement.dataset.pro = pro ? 'on' : 'locked';
+                proBtn.className = pro
+                    ? 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    : 'px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0';
+                proBtn.textContent = pro ? 'PRO' : 'Pro';
+                if (!pro) { const go = document.createElement('span'); go.className = 'mp-go'; go.textContent = 'Go '; proBtn.prepend(go); }
+                proBtn.setAttribute('aria-label', pro ? 'Market Pulse Pro is active' : 'Go Pro');
+                liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
+                if (wasPro === pro) return;
+                const first = wasPro === null;
+                wasPro = pro;
+                if (pro) {
+                    if (!modal.classList.contains('hidden') && !busy) open();
+                    if (first) return;
+                    g.setProTools(true);
+                    if (g.phase === 'LOCKED') g.loadNewScenario();
+                    return;
+                }
+                // Pro ended: step back to free settings
+                g.setProTools(false);
+                downgrade();
+            };
+            const downgrade = () => {
+                if (Pro.isPro()) return;
+                if (g.phase === 'ANIMATING') { setTimeout(downgrade, 1000); return; } // let a running trade finish
+                if (g.leverage > 2) { g.leverage = 1; g.updateTicketUI(); }
+                const live = String(g.marketCategory).startsWith('LIVE:');
+                if (live) { g.marketCategory = 'MIX'; sel.value = 'MIX'; }
+                if (g.difficulty === 'HARD') { g.difficulty = 'MEDIUM'; g.applyDifficultyRules(false); }
+                if (live || (g.currentScenario && g.currentScenario.difficulty === 'HARD' && g.phase === 'READY')) g.loadNewScenario();
+            };
+            Pro.onChange(sync);
+            sync();
+            Pro.init();
+        })();
         };
+    })();
     </script>
 </body>
 </html>

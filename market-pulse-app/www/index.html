@@ -158,6 +158,18 @@
             #outcomeOverlay { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 35; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(14px + var(--sab)) !important; max-height: 72vh; overflow-y: auto; }
             #toastContainer { top: calc(var(--sat) + 8px); bottom: auto !important; left: 0; right: 0 !important; margin: 0 auto; }
         }
+        /* Market Pulse Pro: small tag on Pro-only controls while they are locked */
+        html[data-pro="locked"] [data-pro]::after, .mp-pro-tag {
+            content: 'PRO'; display: inline-block; margin-left: 5px; padding: 1px 4px; border-radius: 4px;
+            font: 700 8.5px/1.3 'JetBrains Mono', monospace; letter-spacing: .04em; vertical-align: 1px;
+            color: #6ee7b7; background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .35);
+        }
+        #mpPaywall .mp-pw-card { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
+        @media (max-width: 639px) {
+            .mp-rank, .mp-go { display: none; }
+            #mpProBtn { padding-left: 9px; padding-right: 9px; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -710,6 +722,186 @@
                 // A one-way label, so a saved chart doesn't spell out its pattern
                 tag(str) { return hash(SALT + 'tag|' + str); }
             };
+        })();
+
+        // ==========================================
+        // MARKET PULSE PRO (auto-renewing subscription)
+        // ==========================================
+        // Purchases go through Apple and RevenueCat checks them on its own servers, so Pro
+        // can't be switched on by editing saved data. The signed copy kept on the device only
+        // keeps Pro working offline, and never past the expiry date Apple reported.
+        const PRO_CONFIG = {
+            // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
+            // While this is empty there is no paywall and every feature stays unlocked.
+            revenueCatAppleKey: '',
+            entitlement: 'pro',
+            freeChartsPerDay: 20,
+            freeJournalEntries: 10,
+            freeLessons: 3
+        };
+
+        const Pro = (() => {
+            const KEY = 'marketPulsePro', DAY_KEY = 'marketPulseDaily', DAY_MS = 86400000;
+            const enabled = !!PRO_CONFIG.revenueCatAppleKey;
+            const C = window.Capacitor;
+            const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
+            const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
+            const listeners = [];
+            const empty = () => ({ active: false, expires: 0, trial: false, willRenew: false, product: '', manageUrl: '' });
+            let status = empty();
+            let ready = null, refreshing = null;
+
+            // Offline copy, for the moment before RevenueCat answers (it also answers offline, from
+            // its own cache). Only in the app, only until its own expiry, never more than a year
+            // after the last check, and dropped if the clock was wound back.
+            const cached = native ? SecureStore.get(KEY) : null;
+            if (cached && cached.active === true && Number.isFinite(cached.expires) && Number.isFinite(cached.checked)
+                && cached.expires > Date.now() && cached.expires <= cached.checked + 367 * DAY_MS
+                && Date.now() > cached.checked - DAY_MS) {
+                status = { active: true, expires: cached.expires, trial: cached.trial === true, willRenew: cached.willRenew === true, product: String(cached.product || ''), manageUrl: '' };
+            }
+
+            const emit = () => listeners.slice().forEach(fn => { try { fn(); } catch (e) {} });
+            const apply = (info) => {
+                if (!info || typeof info !== 'object') return status.active;
+                const all = info.entitlements && info.entitlements.active;
+                const ent = all ? all[PRO_CONFIG.entitlement] : null;
+                const active = !!ent && ent.isActive !== false;
+                const exp = active && ent.expirationDate ? Date.parse(ent.expirationDate) : NaN;
+                status = active ? {
+                    active: true,
+                    // No expiry means a non-expiring purchase; check again within a month anyway
+                    expires: Number.isFinite(exp) ? exp : Date.now() + 30 * DAY_MS,
+                    trial: ent.periodType === 'TRIAL',
+                    willRenew: ent.willRenew === true,
+                    product: String(ent.productIdentifier || ''),
+                    manageUrl: typeof info.managementURL === 'string' ? info.managementURL : ''
+                } : empty();
+                if (active) SecureStore.set(KEY, { active: true, expires: status.expires, trial: status.trial, willRenew: status.willRenew, product: status.product, checked: Date.now() });
+                else SecureStore.remove(KEY);
+                emit();
+                return active;
+            };
+
+            const init = () => {
+                if (ready) return ready;
+                const P = plugin();
+                if (!enabled || !P) return (ready = Promise.resolve(false));
+                ready = (async () => {
+                    try { await P.configure({ apiKey: PRO_CONFIG.revenueCatAppleKey }); }
+                    catch (e) { return false; }
+                    try { await P.addCustomerInfoUpdateListener((info) => apply(info)); } catch (e) {}
+                    try { const r = await P.getCustomerInfo(); apply(r && r.customerInfo); } catch (e) {} // offline: keep the signed copy
+                    return true;
+                })();
+                return ready;
+            };
+            const refresh = () => {
+                if (refreshing) return refreshing;
+                refreshing = (async () => {
+                    try { if (await init()) { const r = await plugin().getCustomerInfo(); apply(r && r.customerInfo); } } catch (e) {}
+                    refreshing = null;
+                })();
+                return refreshing;
+            };
+
+            const isPro = () => {
+                if (!enabled) return true;
+                if (status.active && status.expires <= Date.now()) {
+                    // Past the date Apple gave: lock until RevenueCat confirms a renewal
+                    status = empty();
+                    SecureStore.remove(KEY);
+                    refresh();
+                    setTimeout(emit, 0);
+                }
+                return status.active;
+            };
+
+            const cancelled = (e) => !!e && (e.userCancelled === true || (e.data && e.data.userCancelled === true) || String(e.code) === '1');
+            const offerings = async () => {
+                if (!(await init())) return null;
+                try {
+                    const o = await plugin().getOfferings();
+                    const cur = o && o.current;
+                    if (!cur) return null;
+                    const list = Array.isArray(cur.availablePackages) ? cur.availablePackages : [];
+                    const annual = cur.annual || list.find(p => p.packageType === 'ANNUAL') || null;
+                    const monthly = cur.monthly || list.find(p => p.packageType === 'MONTHLY') || null;
+                    return annual || monthly ? { annual, monthly } : null;
+                } catch (e) { return null; }
+            };
+            // Resolves true when Pro is active, null if the buyer backed out; throws on a real error
+            const buy = async (pkg) => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                try {
+                    const r = await plugin().purchasePackage({ aPackage: pkg });
+                    return apply(r && r.customerInfo);
+                } catch (e) {
+                    if (cancelled(e)) return null;
+                    throw e;
+                }
+            };
+            // Apple gives the free trial to new subscribers only. Unknown counts as eligible,
+            // which is what Apple shows too; only a clear "not eligible" hides the trial.
+            const trialEligible = async (ids) => {
+                const out = {};
+                ids.forEach(id => { out[id] = true; });
+                try {
+                    if (!(await init())) return out;
+                    const r = await plugin().checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: ids });
+                    ids.forEach(id => { if (r && r[id] && r[id].status === 1) out[id] = false; });
+                } catch (e) {}
+                return out;
+            };
+            const restore = async () => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                const r = await plugin().restorePurchases();
+                return apply(r && r.customerInfo);
+            };
+
+            // Free daily chart allowance. A day only moves forward: winding the clock back keeps
+            // the later day's count, and an edited or damaged counter counts as a used-up day.
+            const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+            const readDaily = () => {
+                let raw = null;
+                try { raw = localStorage.getItem(DAY_KEY); } catch (e) {}
+                const v = SecureStore.get(DAY_KEY), t = today();
+                if (!v || typeof v.day !== 'string' || !Number.isInteger(v.n) || v.n < 0) {
+                    const d = { day: t, n: raw !== null ? PRO_CONFIG.freeChartsPerDay : 0 };
+                    if (raw !== null) SecureStore.set(DAY_KEY, d);
+                    return d;
+                }
+                return t > v.day ? { day: t, n: 0 } : { day: v.day, n: v.n };
+            };
+            const chartsLeft = () => (isPro() ? Infinity : Math.max(0, PRO_CONFIG.freeChartsPerDay - readDaily().n));
+            const useChart = () => {
+                if (isPro()) return true;
+                const d = readDaily();
+                if (d.n >= PRO_CONFIG.freeChartsPerDay) return false;
+                d.n += 1;
+                SecureStore.set(DAY_KEY, d);
+                setTimeout(emit, 0);
+                return true;
+            };
+
+            let paywall = null;
+            const api = {
+                enabled, native, config: PRO_CONFIG,
+                isPro, init, refresh, offerings, trialEligible, buy, restore, chartsLeft, useChart,
+                status: () => Object.assign({}, status),
+                canBuy: () => enabled && !!plugin(),
+                onChange(fn) { listeners.push(fn); },
+                // The paywall registers itself once it is built
+                setPaywall(fn) { if (!paywall) paywall = fn; },
+                openPaywall(feature) { if (paywall) paywall(feature); },
+                // True if Pro is active; otherwise opens the paywall for that feature
+                require(feature) {
+                    if (isPro()) return true;
+                    api.openPaywall(feature);
+                    return false;
+                }
+            };
+            return Object.freeze(api);
         })();
 
         class SoundEngine {
@@ -2209,6 +2401,7 @@
                         if (this.phase === 'ANIMATING') return;
                         const newDiff = btn.dataset.diff;
                         if (newDiff === this.difficulty) return;
+                        if (newDiff === 'HARD' && !Pro.require('hard')) return;
                         this.sound.playClick();
                         this.difficulty = newDiff;
                         this.applyDifficultyRules(true);
@@ -2217,6 +2410,10 @@
 
                 // Market selector
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
+                    if (e.target.value.startsWith('LIVE:') && !Pro.require('live')) {
+                        e.target.value = this.marketCategory;
+                        return;
+                    }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
                     if (this.phase === 'READY') {
@@ -2238,8 +2435,10 @@
                 document.querySelectorAll('.lev-btn').forEach(btn => {
                     btn.addEventListener('click', () => {
                         if (this.phase === 'ANIMATING') return;
+                        const lev = parseInt(btn.dataset.lev, 10);
+                        if (lev > 2 && !Pro.require('leverage')) return;
                         this.sound.playClick();
-                        this.leverage = parseInt(btn.dataset.lev, 10);
+                        this.leverage = lev;
                         this.updateTicketUI();
                     });
                 });
@@ -2303,8 +2502,16 @@
                 strip.appendChild(lbl);
                 const fvgBtn = mk('Auto FVG');
                 const ring = (b, on) => ['ring-2', 'ring-indigo-400'].forEach(c => b.classList.toggle(c, on));
-                ring(fvgBtn, true);
-                fvgBtn.addEventListener('click', () => { this.sound.playClick(); this.chart.showFVG = !this.chart.showFVG; ring(fvgBtn, this.chart.showFVG); this.chart.render(); });
+                fvgBtn.setAttribute('data-pro', '');
+                this.chart.showFVG = Pro.isPro();
+                ring(fvgBtn, this.chart.showFVG);
+                fvgBtn.addEventListener('click', () => {
+                    if (!this.chart.showFVG && !Pro.require('tools')) return;
+                    this.sound.playClick();
+                    this.chart.showFVG = !this.chart.showFVG;
+                    ring(fvgBtn, this.chart.showFVG);
+                    this.chart.render();
+                });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
                 const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
@@ -2315,7 +2522,22 @@
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
-                toolBtns.forEach(b => b.addEventListener('click', () => { this.sound.playClick(); setTool(b.dataset.tool); }));
+                const PRO_TOOLS = ['fvgbox', 'fib', 'measure'];
+                toolBtns.forEach(b => {
+                    if (PRO_TOOLS.includes(b.dataset.tool)) b.setAttribute('data-pro', '');
+                    b.addEventListener('click', () => {
+                        if (PRO_TOOLS.includes(b.dataset.tool) && !Pro.require('tools')) return;
+                        this.sound.playClick();
+                        setTool(b.dataset.tool);
+                    });
+                });
+                // Called when Pro starts (Auto FVG on) or ends (no Pro-only tool left switched on)
+                this.setProTools = (on) => {
+                    if (!on && PRO_TOOLS.includes(this.chart.tool)) setTool('cursor');
+                    this.chart.showFVG = on;
+                    ring(fvgBtn, on);
+                    this.chart.render();
+                };
                 mk('Undo').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings.pop(); this.chart.render(); });
                 mk('Clear').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings = []; this.chart.render(); });
                 strip.appendChild(helpEl);
@@ -2713,8 +2935,10 @@
                 }
 
                 // Reuse the chart that was open before a refresh, if there is one
-                const reopened = this.firstLoad ? this.takeOpenChart() : null;
+                let reopened = this.firstLoad ? this.takeOpenChart() : null;
                 this.firstLoad = false;
+                // A Hard chart left open when Pro ended can't be reopened without Pro
+                if (reopened && reopened.scenario.difficulty === 'HARD' && !Pro.isPro()) reopened = null;
                 if (reopened) {
                     this.currentScenario = reopened.scenario;
                     if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
@@ -2724,9 +2948,11 @@
                         this.applyDifficultyRules(false);
                     }
                 } else {
+                    if (!Pro.useChart()) return this.showDailyLimit();
                     this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
                     this.saveOpenChart(this.currentScenario);
                 }
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(false);
                 this.hintUsedThisRound = this.chart.showHint && this.difficulty !== 'HARD';
                 const { asset, timeframe, pattern, keyLevel, rsi, historyCandles } = this.currentScenario;
 
@@ -2763,6 +2989,15 @@
                     keyLevel,
                     keyLevelType: pattern.keyLevelType
                 });
+            }
+
+            // Free players who have used today's charts see the limit card until tomorrow or Pro
+            showDailyLimit() {
+                this.phase = 'LOCKED';
+                this.clearOpenChart();
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => { document.getElementById(id).disabled = true; });
+                document.getElementById('outcomeOverlay').classList.add('hidden');
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(true);
             }
 
             executeTrade(direction) {
@@ -3060,10 +3295,23 @@
                 <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3 text-xs"><p class="text-slate-500">Educational simulator, not financial advice.</p><button id="mpShare" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer shrink-0">Copy my stats</button></div>
             </div>`;
             document.body.appendChild(modal);
-            modal.querySelector('#mpLessons').innerHTML = LESSONS.map(([t, b]) => `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`).join('');
+            const lessonsEl = modal.querySelector('#mpLessons');
+            const renderLessons = () => {
+                const pro = Pro.isPro();
+                lessonsEl.innerHTML = LESSONS.map(([t, b], i) => (pro || i < PRO_CONFIG.freeLessons)
+                    ? `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`
+                    : `<button type="button" data-pro-lesson class="w-full text-left bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2 cursor-pointer"><span class="text-sm font-semibold text-slate-400">${t}</span><span class="mp-pro-tag">PRO</span></button>`).join('');
+            };
+            renderLessons();
+            Pro.onChange(renderLessons);
+            lessonsEl.addEventListener('click', (e) => { if (e.target.closest('[data-pro-lesson]')) Pro.require('lessons'); });
             const refresh = () => {
                 const i = rankIdx(xp), cur = RANKS[i][1], next = RANKS[i + 1];
-                btn.textContent = 'Learn \u00b7 ' + RANKS[i][0];
+                btn.textContent = 'Learn';
+                const rk = document.createElement('span');
+                rk.className = 'mp-rank';
+                rk.textContent = ' \u00b7 ' + RANKS[i][0];
+                btn.appendChild(rk);
                 modal.querySelector('#mpRankLine').textContent = RANKS[i][0] + ' \u00b7 ' + xp + ' XP' + (next ? ' \u00b7 ' + (next[1] - xp) + ' XP to ' + next[0] : ' \u00b7 top rank reached');
                 modal.querySelector('#mpXpBar').style.width = (next ? ((xp - cur) / (next[1] - cur)) * 100 : 100) + '%';
             };
@@ -3120,7 +3368,7 @@
                     <button data-f="win" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Wins</button>
                     <button data-f="loss" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Losses</button>
                     <span class="flex-1"></span>
-                    <button data-act="copy" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
+                    <button data-act="copy" data-pro type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
                     <button data-act="clear" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                 </div>
                 <div id="mpJList" class="px-5 pb-5 overflow-y-auto space-y-2"></div></div>`;
@@ -3147,8 +3395,13 @@
                 const rows = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
                     .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
                 insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
-                const list = entries.filter(e => filter === 'all' || (filter === 'win') === e.win);
-                listEl.innerHTML = list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>';
+                const pro = Pro.isPro();
+                // Free players see their latest entries; older ones stay saved for when they go Pro
+                const visible = pro ? entries : entries.slice(0, PRO_CONFIG.freeJournalEntries);
+                const list = visible.filter(e => filter === 'all' || (filter === 'win') === e.win);
+                const hidden = entries.length - visible.length;
+                listEl.innerHTML = (list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>')
+                    + (hidden > 0 ? `<button type="button" data-act="pro" class="w-full text-left bg-indigo-500/10 border border-indigo-500/30 rounded-lg p-3 text-xs text-indigo-200 cursor-pointer">${hidden} older ${hidden === 1 ? 'entry is' : 'entries are'} saved. <span class="font-semibold underline">Go Pro to see your full journal.</span></button>` : '');
             };
 
             const toast = (t) => {
@@ -3169,7 +3422,9 @@
                 if (act === 'close') close();
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
+                else if (act === 'pro') Pro.require('journal');
                 else if (act === 'copy') {
+                    if (!Pro.require('journal')) return;
                     const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${(e.tags || []).length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
                     try { await navigator.clipboard.writeText(text || 'Journal is empty'); toast('Journal copied'); } catch (e) { toast('Copy is not available here'); }
                 } else if (act === 'clear') {
@@ -3227,6 +3482,7 @@
                     }, 150);
                 }
             };
+            Pro.onChange(render);
             render();
         })();
 
@@ -3317,7 +3573,7 @@
             // First launch: the disclaimer and the Terms must be accepted before anything else.
             // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
             // and everyone is asked to agree again on their next launch.
-            const TERMS_VERSION = '2026-12-17';
+            const TERMS_VERSION = '2026-12-20';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
             dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
@@ -3801,6 +4057,326 @@
                 ro.observe(document.querySelector('header'), box);
                 [...wrap.parentElement.children].forEach(el => { if (el !== wrap) ro.observe(el, box); });
             }
+        })();
+        // ==========================================
+        // 8. MARKET PULSE PRO: paywall, Go Pro button and the free limits
+        // ==========================================
+        (function () {
+            if (!Pro.enabled) return; // no RevenueCat key yet: no paywall, everything unlocked
+            const g = game, $ = (id) => document.getElementById(id);
+            const sel = $('marketSelector');
+            const FREE = PRO_CONFIG.freeChartsPerDay;
+            const REASONS = {
+                hard: 'Hard mode is part of Pro.',
+                leverage: '5x leverage is part of Pro.',
+                live: 'Live crypto is part of Pro.',
+                tools: 'Auto FVG, FVG Box, Fib and Measure are part of Pro.',
+                journal: 'Your full trade journal and export are part of Pro.',
+                lessons: 'Every Trading Academy lesson comes with Pro.',
+                charts: 'You\u2019ve used today\u2019s ' + FREE + ' free charts.'
+            };
+            const BENEFITS = [
+                ['Unlimited charts', 'Free players get ' + FREE + ' a day.'],
+                ['Hard mode and 5x leverage', 'Fakeouts, stop hunts and no hints.'],
+                ['Live crypto', 'Practice on real BTC, ETH and SOL prices.'],
+                ['Pro chart tools', 'Auto FVG, FVG Box, Fib and Measure.'],
+                ['Full journal and every lesson', 'Your whole trade history, plus export.']
+            ];
+            const toast = (t) => {
+                const c = $('toastContainer');
+                if (!c) return;
+                const d = document.createElement('div');
+                d.className = 'pointer-events-none bg-slate-950/95 border border-emerald-500/40 text-emerald-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.textContent = t;
+                c.appendChild(d);
+                setTimeout(() => d.remove(), 3200);
+            };
+            const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+            // Pro-only controls show a small PRO tag while locked (see [data-pro] in the styles)
+            const hardBtn = document.querySelector('.diff-btn[data-diff="HARD"]');
+            if (hardBtn) hardBtn.setAttribute('data-pro', '');
+            document.querySelectorAll('.lev-btn').forEach(b => { if (parseInt(b.dataset.lev, 10) > 2) b.setAttribute('data-pro', ''); });
+            const liveOpts = [...sel.querySelectorAll('option')].filter(o => o.value.startsWith('LIVE:'));
+            liveOpts.forEach(o => { o.dataset.label = o.textContent; });
+
+            // Go Pro button, first in the header's button row
+            const proBtn = document.createElement('button');
+            proBtn.type = 'button';
+            proBtn.id = 'mpProBtn';
+            $('btnAchievements').parentElement.prepend(proBtn);
+
+            // Shown over the chart once today's free charts are used
+            const limit = document.createElement('div');
+            limit.id = 'mpDailyLimit';
+            limit.className = 'hidden absolute inset-0 z-20 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4';
+            limit.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Daily limit reached</div>
+                <h3 class="text-lg font-bold text-white mt-1">That\u2019s today\u2019s ${FREE} free charts</h3>
+                <p class="text-xs text-slate-400 leading-relaxed mt-2">Your free charts come back at midnight. Go Pro for unlimited charts, Hard mode, 5x leverage and live crypto.</p>
+                <button type="button" data-act="pro" class="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">See Pro</button>
+            </div>`;
+            $('chartWrapper').appendChild(limit);
+            limit.querySelector('[data-act="pro"]').addEventListener('click', () => open('charts'));
+            let warned = -1;
+            hooks.dailyLimit = (on) => {
+                limit.classList.toggle('hidden', !on);
+                if (on || Pro.isPro()) return;
+                const left = Pro.chartsLeft();
+                if ((left === 5 || left === 1) && left !== warned) {
+                    warned = left;
+                    toast(left === 1 ? 'Last free chart for today' : left + ' free charts left today');
+                }
+            };
+            if (g.phase === 'LOCKED') hooks.dailyLimit(true);
+            // A new day brings new charts, even if the app stayed open overnight
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible') return;
+                Pro.refresh();
+                if (g.phase === 'LOCKED' && Pro.chartsLeft() > 0) g.loadNewScenario();
+            });
+
+            // ---------- Paywall ----------
+            const modal = document.createElement('div');
+            modal.id = 'mpPaywall';
+            modal.setAttribute('role', 'dialog');
+            modal.setAttribute('aria-modal', 'true');
+            modal.setAttribute('aria-labelledby', 'mpPwTitle');
+            modal.className = 'hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4';
+            modal.style.zIndex = '60';
+            modal.innerHTML = `<div class="mp-pw-card bg-slate-900 border border-slate-700 w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl">
+                <div class="p-5 pb-3 flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Market Pulse Pro</div>
+                        <h3 id="mpPwTitle" class="text-xl font-bold text-white mt-1">Practice without limits</h3>
+                        <p id="mpPwReason" class="text-xs text-slate-400 mt-1"></p>
+                    </div>
+                    <button type="button" data-pw="close" aria-label="Close" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
+                </div>
+                <div id="mpPwOffer">
+                    <ul class="px-5 space-y-2.5">${BENEFITS.map(([t, d]) => `<li class="flex gap-2.5"><svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><div><div class="text-sm font-semibold text-slate-100">${t}</div><div class="text-xs text-slate-400">${d}</div></div></li>`).join('')}</ul>
+                    <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
+                    <div class="px-5 pt-4">
+                        <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
+                        <p id="mpPwFine" class="text-[11px] text-slate-500 leading-relaxed mt-3"></p>
+                    </div>
+                </div>
+                <div id="mpPwMember" class="hidden px-5">
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
+                        <div class="text-sm font-bold text-emerald-300">Pro is active</div>
+                        <p id="mpPwMemberLine" class="text-xs text-slate-300 mt-1"></p>
+                    </div>
+                    <button type="button" data-pw="manage" class="mt-3 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
+                </div>
+                <p id="mpPwMsg" role="status" class="px-5 pt-3 text-xs text-center text-slate-300 min-h-[1rem]"></p>
+                <div class="px-5 pt-2 pb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <button type="button" data-pw="restore" class="underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
+                    <a href="#" data-legal="terms" class="underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
+                    <a href="#" data-legal="privacy" class="underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
+                </div>
+            </div>`;
+            document.body.appendChild(modal);
+            const plansEl = $('mpPwPlans'), fineEl = $('mpPwFine'), msgEl = $('mpPwMsg');
+            const buyBtn = modal.querySelector('[data-pw="buy"]'), restoreBtn = modal.querySelector('[data-pw="restore"]');
+            let plans = [], chosen = 0, busy = false, loadId = 0;
+
+            const setMsg = (t, bad) => { msgEl.textContent = t || ''; msgEl.classList.toggle('text-rose-300', !!bad); msgEl.classList.toggle('text-slate-300', !bad); };
+            const setBusy = (on) => { busy = on; buyBtn.disabled = on || !plans.length; restoreBtn.disabled = on; };
+            const trialDays = (p) => {
+                const i = p.product && p.product.introPrice;
+                if (!i || i.price !== 0 || !p.trialOk) return 0;
+                const n = i.periodNumberOfUnits || 1;
+                return i.periodUnit === 'WEEK' ? n * 7 : i.periodUnit === 'MONTH' ? n * 30 : i.periodUnit === 'DAY' ? n : 0;
+            };
+            const per = (p) => (p.kind === 'annual' ? 'year' : 'month');
+
+            const renderPlans = () => {
+                plansEl.textContent = '';
+                plans.forEach((p, i) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.setAttribute('role', 'radio');
+                    b.setAttribute('aria-checked', String(i === chosen));
+                    b.className = 'w-full text-left rounded-xl border px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition '
+                        + (i === chosen ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 bg-slate-950/50 hover:border-slate-600');
+                    const left = document.createElement('div');
+                    const t = document.createElement('div');
+                    t.className = 'text-sm font-bold text-white flex items-center gap-2';
+                    t.textContent = p.kind === 'annual' ? 'Yearly' : 'Monthly';
+                    if (p.save) {
+                        const s = document.createElement('span');
+                        s.className = 'text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                        s.textContent = 'SAVE ' + p.save + '%';
+                        t.appendChild(s);
+                    }
+                    const d = document.createElement('div');
+                    d.className = 'text-xs text-slate-400 mt-0.5';
+                    const days = trialDays(p);
+                    d.textContent = (days ? days + '-day free trial, then ' : '') + p.product.priceString + ' per ' + per(p)
+                        + (p.kind === 'annual' && p.product.pricePerMonthString ? ' (' + p.product.pricePerMonthString + '/mo)' : '');
+                    left.append(t, d);
+                    const dot = document.createElement('span');
+                    dot.className = 'w-4 h-4 rounded-full border-2 shrink-0 ' + (i === chosen ? 'border-emerald-400 bg-emerald-400' : 'border-slate-600');
+                    b.append(left, dot);
+                    b.addEventListener('click', () => { if (busy) return; chosen = i; renderPlans(); });
+                    plansEl.appendChild(b);
+                });
+                const p = plans[chosen];
+                if (!p) { fineEl.textContent = ''; buyBtn.textContent = 'Continue'; setBusy(busy); return; }
+                const days = trialDays(p), price = p.product.priceString + ' per ' + per(p);
+                buyBtn.textContent = days ? 'Start ' + days + '-day free trial' : 'Subscribe for ' + price;
+                fineEl.textContent = (days
+                    ? 'Free for ' + days + ' days, then ' + price + '. Payment is charged to your Apple ID account when the trial ends. '
+                    : price + '. Payment is charged to your Apple ID account when you confirm. ')
+                    + 'The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings.';
+                setBusy(busy);
+            };
+
+            const showNotice = (text, retry) => {
+                plans = [];
+                plansEl.textContent = '';
+                const n = document.createElement('div');
+                n.className = 'rounded-xl border border-slate-700 bg-slate-950/50 px-4 py-3 text-xs text-slate-300 text-center';
+                n.textContent = text;
+                if (retry) {
+                    const r = document.createElement('button');
+                    r.type = 'button';
+                    r.className = 'block mx-auto mt-2 underline underline-offset-2 text-emerald-300 cursor-pointer';
+                    r.textContent = 'Try again';
+                    r.addEventListener('click', loadPlans);
+                    n.appendChild(r);
+                }
+                plansEl.appendChild(n);
+                fineEl.textContent = '';
+                buyBtn.textContent = 'Continue';
+                setBusy(busy);
+            };
+
+            async function loadPlans() {
+                if (!Pro.canBuy()) return showNotice('Pro is available in the Market Pulse app for iPhone and iPad.');
+                const id = ++loadId;
+                showNotice('Loading prices\u2026');
+                const o = await Pro.offerings();
+                if (id !== loadId) return;
+                if (!o) return showNotice('Prices couldn\u2019t load. Check your connection and try again.', true);
+                const list = [];
+                if (o.annual) list.push({ kind: 'annual', pkg: o.annual, product: o.annual.product });
+                if (o.monthly) list.push({ kind: 'monthly', pkg: o.monthly, product: o.monthly.product });
+                const elig = await Pro.trialEligible(list.map(p => p.product.identifier));
+                if (id !== loadId) return;
+                list.forEach(p => { p.trialOk = elig[p.product.identifier] !== false; });
+                if (o.annual && o.monthly && o.monthly.product.price > 0) {
+                    const save = Math.floor(100 * (1 - o.annual.product.price / (o.monthly.product.price * 12)));
+                    if (save > 0) list[0].save = save;
+                }
+                plans = list;
+                chosen = 0;
+                renderPlans();
+            }
+
+            const renderMember = () => {
+                const s = Pro.status();
+                $('mpPwMemberLine').textContent = s.trial
+                    ? 'Free trial' + (s.willRenew ? ', then your plan starts on ' : ' ends on ') + fmtDate(s.expires) + '.'
+                    : (s.willRenew ? 'Renews on ' : 'Ends on ') + fmtDate(s.expires) + '.';
+            };
+
+            let lastFocus = null;
+            function open(feature) {
+                lastFocus = document.activeElement;
+                const pro = Pro.isPro();
+                $('mpPwOffer').classList.toggle('hidden', pro);
+                $('mpPwMember').classList.toggle('hidden', !pro);
+                $('mpPwTitle').textContent = pro ? 'You\u2019re on Pro' : 'Practice without limits';
+                $('mpPwReason').textContent = pro ? 'Thanks for supporting Market Pulse.' : (REASONS[feature] || 'Everything in Market Pulse, unlocked.');
+                setMsg('');
+                if (pro) renderMember(); else loadPlans();
+                modal.classList.remove('hidden');
+                modal.querySelector('[data-pw="close"]').focus();
+            }
+            const close = () => {
+                if (modal.classList.contains('hidden')) return;
+                loadId++;
+                modal.classList.add('hidden');
+                if (lastFocus && lastFocus.focus) lastFocus.focus();
+            };
+            Pro.setPaywall(open);
+            proBtn.addEventListener('click', () => { g.sound.playClick(); open(); });
+            modal.addEventListener('click', (e) => { if (e.target === modal && !busy) close(); });
+            modal.querySelector('[data-pw="close"]').addEventListener('click', () => { if (!busy) close(); });
+            // Capture phase, so an open Terms page closes first and the paywall stays put
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !busy && $('legalModal').classList.contains('hidden')) close(); }, true);
+
+            buyBtn.addEventListener('click', async () => {
+                const p = plans[chosen];
+                if (!p || busy) return;
+                setBusy(true);
+                setMsg('Connecting to the App Store\u2026');
+                try {
+                    const r = await Pro.buy(p.pkg);
+                    if (r === true) { close(); toast('Welcome to Pro. Everything is unlocked.'); }
+                    else if (r === null) setMsg('');
+                    else setMsg('Your purchase went through, but Pro hasn\u2019t switched on yet. Tap Restore Purchases.', true);
+                } catch (e) {
+                    setMsg((e && e.message) || 'Something went wrong. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            restoreBtn.addEventListener('click', async () => {
+                if (busy) return;
+                if (!Pro.canBuy()) return setMsg('Restore works in the Market Pulse app for iPhone and iPad.');
+                setBusy(true);
+                setMsg('Checking your purchases\u2026');
+                try {
+                    if (await Pro.restore()) { close(); toast('Pro restored. Welcome back.'); }
+                    else setMsg('No active Pro subscription was found for this Apple ID.');
+                } catch (e) {
+                    setMsg((e && e.message) || 'Restore didn\u2019t work. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            modal.querySelector('[data-pw="manage"]').addEventListener('click', () => {
+                window.open(Pro.status().manageUrl || 'https://apps.apple.com/account/subscriptions', '_blank');
+            });
+
+            // ---------- Keep the app in step with Pro ----------
+            let wasPro = null;
+            const sync = () => {
+                const pro = Pro.isPro();
+                document.documentElement.dataset.pro = pro ? 'on' : 'locked';
+                proBtn.className = pro
+                    ? 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    : 'px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0';
+                proBtn.textContent = pro ? 'PRO' : 'Pro';
+                if (!pro) { const go = document.createElement('span'); go.className = 'mp-go'; go.textContent = 'Go '; proBtn.prepend(go); }
+                proBtn.setAttribute('aria-label', pro ? 'Market Pulse Pro is active' : 'Go Pro');
+                liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
+                if (wasPro === pro) return;
+                const first = wasPro === null;
+                wasPro = pro;
+                if (pro) {
+                    if (!modal.classList.contains('hidden') && !busy) open();
+                    if (first) return;
+                    g.setProTools(true);
+                    if (g.phase === 'LOCKED') g.loadNewScenario();
+                    return;
+                }
+                // Pro ended: step back to free settings
+                g.setProTools(false);
+                downgrade();
+            };
+            const downgrade = () => {
+                if (Pro.isPro()) return;
+                if (g.phase === 'ANIMATING') { setTimeout(downgrade, 1000); return; } // let a running trade finish
+                if (g.leverage > 2) { g.leverage = 1; g.updateTicketUI(); }
+                const live = String(g.marketCategory).startsWith('LIVE:');
+                if (live) { g.marketCategory = 'MIX'; sel.value = 'MIX'; }
+                if (g.difficulty === 'HARD') { g.difficulty = 'MEDIUM'; g.applyDifficultyRules(false); }
+                if (live || (g.currentScenario && g.currentScenario.difficulty === 'HARD' && g.phase === 'READY')) g.loadNewScenario();
+            };
+            Pro.onChange(sync);
+            sync();
+            Pro.init();
         })();
         };
     })();

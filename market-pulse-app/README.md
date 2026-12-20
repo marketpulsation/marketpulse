@@ -22,3 +22,17 @@ bitrise.yml is included (workflow: testflight). Register the repo on Bitrise, ad
 
 ## Editing the app
 Edit `www/index.html`, then run `npm run sync` again.
+
+## Market Pulse Pro (subscription)
+Pro is an auto-renewing subscription sold through Apple, with RevenueCat checking
+purchases on its servers (`@revenuecat/purchases-capacitor`). Everything lives in
+`www/index.html`:
+
+- `PRO_CONFIG` sets the RevenueCat key, the entitlement id (`pro`) and the free limits
+  (20 charts a day, the latest 10 journal entries, the first 3 lessons).
+- While `revenueCatAppleKey` is empty there is no paywall and every feature stays
+  unlocked, so the app can ship before the store side is set up.
+- RevenueCat needs an entitlement called `pro` and a current offering with an Annual and
+  a Monthly package, each attached to an App Store subscription product.
+- Free players' daily chart count is signed like the rest of the saved data. An edited
+  counter counts as a used-up day, and winding the clock back doesn't reset it.
