@@ -2,3 +2,5 @@ node_modules/
 .DS_Store
 # Made by `npm run sync` from www/, never edited by hand
 ios/App/App/public/
+ios/capacitor-cordova-ios-plugins/resources/
+ios/capacitor-cordova-ios-plugins/sources/

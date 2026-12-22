@@ -1,6 +1,6 @@
 {
   "name": "market-pulse-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Market Pulse: a trading practice simulator for iOS (Capacitor)",
   "scripts": {
     "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.css -o www/assets/tailwind.css --minify",
@@ -18,7 +18,8 @@
     "@capacitor/splash-screen": "^8.0.2",
     "@capacitor/status-bar": "^8.0.4",
     "@fontsource/inter": "^5.3.2",
-    "@fontsource/jetbrains-mono": "^5.3.1"
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@revenuecat/purchases-capacitor": "^15.4.0"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17"
