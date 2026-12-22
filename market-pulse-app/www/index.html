@@ -4,11 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Market Pulse — Interactive Trading Simulator</title>
-    <meta name="claude:search" content="A practice stock trading simulator where you buy and sell with virtual money and react to market moves. It has hints, achievements that save in your browser, and sound effects. Dark, dashboard-style look similar to a paper trading app. The chart marks fair value gaps automatically and has drawing tools: FVG box, trend line, price level, Fibonacci retracement and a measure ruler. A Trading Academy has chart-reading lessons, XP ranks plus a trade journal with notes, tags, chart snapshots and win-rate patterns. Beginners get a how-to-play guide and a plain-English explain-this-chart button. The chart speed is adjustable and a replay shows the recent candles forming one at a time. A live mode follows real crypto and stock prices with practice money.">
+    <meta name="description" content="Practice reading charts and placing trades with virtual money. Simulated charts, live crypto prices, short lessons and a trade journal.">
     <link rel="stylesheet" href="assets/tailwind.css">
     <link rel="stylesheet" href="assets/fonts.css">
-    <!-- Tone.js for subtle crisp trading UI sound effects -->
-    <script src="assets/Tone.js"></script>
 
     <style>
         /* Custom styles for trading terminal polish and animations */
@@ -118,6 +116,13 @@
         button, header, #chartBar, #chartWrapper, #tradeDock { -webkit-user-select: none; user-select: none; }
         @media (pointer: coarse) { input, textarea { font-size: 16px !important; } }
 
+        /* Larger screens (iPad, landscape phones): stay clear of the status bar, notch and home bar */
+        header { padding: var(--sat) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+        @media (min-width: 640px) {
+            main, #appFooter { padding-left: max(1.5rem, env(safe-area-inset-left, 0px)) !important; padding-right: max(1.5rem, env(safe-area-inset-right, 0px)) !important; }
+            #appFooter { padding-bottom: calc(1.5rem + var(--sab)); }
+        }
+
         /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
         :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
         #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
@@ -197,7 +202,7 @@
     </script>
 
     <!-- TOP NAVIGATION & PERFORMANCE HUD -->
-    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
             
             <!-- Brand, Market & Difficulty Selector -->
@@ -251,7 +256,7 @@
 
                 <!-- Win Rate -->
                 <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg px-2.5 py-1.5 min-w-[72px]">
-                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Win Rate</div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap">Win Rate</div>
                     <div id="hudWinRate" class="font-mono text-sm sm:text-base font-bold text-slate-200">--%</div>
                 </div>
 
@@ -270,7 +275,7 @@
                         <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                         </svg>
-                        <span class="hidden md:inline">Achievements</span>
+                        <span class="hidden lg:inline">Achievements</span>
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
@@ -367,7 +372,7 @@
                 <canvas id="tradingCanvas" class="block w-full h-full cursor-crosshair"></canvas>
 
                 <!-- Floating Crosshair OHLC Tooltip -->
-                <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 backdrop-blur-sm border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
+                <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
                     <span>O: <strong id="ttOpen" class="text-white">--</strong></span>
                     <span>H: <strong id="ttHigh" class="text-white">--</strong></span>
                     <span>L: <strong id="ttLow" class="text-white">--</strong></span>
@@ -376,13 +381,13 @@
                 </div>
 
                 <!-- Moving Average Legend -->
-                <div id="maLegend" class="pointer-events-none absolute top-3 right-16 bg-slate-950/75 backdrop-blur-sm border border-slate-800/80 rounded-lg px-2.5 py-1 font-mono text-[11px] flex items-center gap-3">
+                <div id="maLegend" class="pointer-events-none absolute top-3 right-16 bg-slate-950/75 border border-slate-800/80 rounded-lg px-2.5 py-1 font-mono text-[11px] flex items-center gap-3">
                     <span class="flex items-center gap-1 text-amber-400"><span class="w-2 h-0.5 bg-amber-400 inline-block"></span>EMA 9</span>
                     <span class="flex items-center gap-1 text-sky-400"><span class="w-2 h-0.5 bg-sky-400 inline-block"></span>SMA 21</span>
                 </div>
 
                 <!-- Post-Round Outcome Overlay Card -->
-                <div id="outcomeOverlay" class="hidden absolute inset-x-3 bottom-3 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-slate-950/95 backdrop-blur-md border border-slate-700 rounded-xl p-4 shadow-2xl animate-outcome z-20">
+                <div id="outcomeOverlay" class="hidden absolute inset-x-3 bottom-3 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-slate-950 border border-slate-700 rounded-xl p-4 shadow-2xl animate-outcome z-20">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-2.5">
                         <div class="flex items-center gap-2">
                             <span id="outcomeBadge" class="px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400">WIN</span>
@@ -537,7 +542,7 @@
     </footer>
 
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -556,10 +561,10 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
-            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/95">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -574,7 +579,7 @@
                         <p class="text-xs text-slate-400">Master price action, risk discipline, and difficulty challenges</p>
                     </div>
                 </div>
-                <button id="btnCloseAchievements" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
+                <button id="btnCloseAchievements" aria-label="Close" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                     </svg>
@@ -602,7 +607,7 @@
     </div>
 
     <!-- LEGAL DOCUMENTS (Terms of Use, Privacy Policy). Pages live in www/legal/ -->
-    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" style="z-index: 70">
+    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/90 flex items-center justify-center p-4" style="z-index: 70">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
                 <h3 id="legalTitle" class="sr-only">Legal</h3>
@@ -630,7 +635,7 @@
         /**
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
-         * 1. SoundEngine: Procedural audio feedback via Tone.js (no external audio files).
+         * 1. SoundEngine: Short synthesized sounds via the Web Audio API (no audio files).
          * 2. AchievementManager: Tracks 10 persistent achievements in localStorage with toast alerts.
          * 3. ScenarioGenerator: Generates realistic multi-regime OHLCV candlestick histories + future outcomes
          *    tailored to Easy, Medium, and Hard difficulty profiles (including Hard-mode fakeouts/stop-hunts).
@@ -640,7 +645,7 @@
          */
 
         // ==========================================
-        // 1. PROCEDURAL SOUND ENGINE (Tone.js)
+        // 1. SOUND ENGINE (Web Audio)
         // ==========================================
         // Native haptics (no-op in a normal browser)
         function haptic(kind) {
@@ -681,7 +686,7 @@
                     const c = document.getElementById('toastContainer');
                     if (!c) return;
                     const d = document.createElement('div');
-                    d.className = 'pointer-events-none bg-slate-950/95 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                    d.className = 'pointer-events-none bg-slate-950 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                     d.textContent = 'Some saved progress was changed outside the app, so it was reset.';
                     c.appendChild(d);
                     setTimeout(() => d.remove(), 5000);
@@ -712,83 +717,84 @@
             };
         })();
 
+        const NOTE = { A4: 440, Bb3: 233.08, B5: 987.77, C5: 523.25, D6: 1174.66, E5: 659.25, Eb4: 311.13, G5: 783.99, G6: 1567.98 };
+
         class SoundEngine {
             constructor() {
                 this.enabled = true;
                 try { this.enabled = localStorage.getItem('marketPulseSound') !== 'off'; } catch (e) {}
-                this.initialized = false;
-                this.synth = null;
-            }
-
-            async init() {
-                if (this.initialized || !window.Tone) return;
-                try {
-                    await Tone.start();
-                    this.synth = new Tone.PolySynth(Tone.Synth, {
-                        oscillator: { type: 'triangle' },
-                        envelope: { attack: 0.01, decay: 0.12, sustain: 0.05, release: 0.2 }
-                    }).toDestination();
-                    this.synth.volume.value = -12;
-                    this.initialized = true;
-                } catch (e) {
-                    console.warn('Audio init deferred:', e);
-                }
-            }
-
-            playClick() {
-                if (!this.enabled) return; // muting turns off sound and vibration
-                haptic('click');
-                this.init().then(() => {
-                    if (this.synth) this.synth.triggerAttackRelease('C5', '32n');
+                this.ctx = null;
+                this.out = null;
+                // Let the audio hardware sleep while the app is in the background
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden' && this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
                 });
+            }
+
+            // notes: [[name, start (s), length (s)], ...]
+            play(notes, volume = 1) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                try {
+                    if (!this.ctx) { // browsers only allow sound after the first tap
+                        this.ctx = new AC();
+                        this.out = this.ctx.createGain();
+                        this.out.gain.value = 0.25;
+                        this.out.connect(this.ctx.destination);
+                    }
+                    if (this.ctx.state === 'running') return this.schedule(notes, volume);
+                    // iOS pauses audio after a call or a trip to the home screen. Wake it up, but
+                    // drop the sound if that takes long, so old sounds never play in a burst.
+                    const asked = performance.now();
+                    this.ctx.resume().then(() => { if (performance.now() - asked < 300) this.schedule(notes, volume); }).catch(() => {});
+                } catch (e) {}
+            }
+
+            schedule(notes, volume) {
+                const now = this.ctx.currentTime;
+                notes.forEach(([name, at, length]) => {
+                    const start = now + at, end = start + length;
+                    const osc = this.ctx.createOscillator(), env = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.value = NOTE[name];
+                    env.gain.setValueAtTime(0.0001, start);
+                    env.gain.linearRampToValueAtTime(volume, start + 0.01);
+                    env.gain.exponentialRampToValueAtTime(volume * 0.05, start + 0.13);
+                    env.gain.setTargetAtTime(0, Math.max(end, start + 0.13), 0.04);
+                    osc.connect(env).connect(this.out);
+                    osc.start(start);
+                    osc.stop(Math.max(end, start + 0.13) + 0.2);
+                });
+            }
+
+            // Muting turns off sound and vibration
+            playClick() {
+                if (!this.enabled) return;
+                haptic('click');
+                this.play([['C5', 0, 0.06]]);
             }
 
             playTick(isUp) {
                 if (!this.enabled) return;
-                this.init().then(() => {
-                    if (this.synth) {
-                        this.synth.triggerAttackRelease(isUp ? 'E5' : 'A4', '64n', undefined, 0.35);
-                    }
-                });
+                this.play([[isUp ? 'E5' : 'A4', 0, 0.03]], 0.35);
             }
 
             playWin() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('win');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('C5', '16n', now);
-                        this.synth.triggerAttackRelease('E5', '16n', now + 0.07);
-                        this.synth.triggerAttackRelease('G5', '8n', now + 0.14);
-                    }
-                });
+                this.play([['C5', 0, 0.12], ['E5', 0.07, 0.12], ['G5', 0.14, 0.25]]);
             }
 
             playLoss() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('loss');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('Eb4', '16n', now);
-                        this.synth.triggerAttackRelease('Bb3', '8n', now + 0.09);
-                    }
-                });
+                this.play([['Eb4', 0, 0.12], ['Bb3', 0.09, 0.25]]);
             }
 
             playAchievement() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('win');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('G5', '16n', now);
-                        this.synth.triggerAttackRelease('B5', '16n', now + 0.07);
-                        this.synth.triggerAttackRelease('D6', '16n', now + 0.14);
-                        this.synth.triggerAttackRelease('G6', '8n', now + 0.21);
-                    }
-                });
+                this.play([['G5', 0, 0.12], ['B5', 0.07, 0.12], ['D6', 0.14, 0.12], ['G6', 0.21, 0.25]]);
             }
         }
 
@@ -1020,7 +1026,7 @@
                 if (!container) return;
 
                 const toast = document.createElement('div');
-                toast.className = 'pointer-events-none bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
+                toast.className = 'pointer-events-none bg-slate-900 border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
                 toast.innerHTML = `
                     <div class="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
                         ${ach.icon}
@@ -1110,9 +1116,9 @@
                         { symbol: 'ETH / USDT', basePrice: 3180.0, volatility: 0.022, decimals: 2 }
                     ],
                     FOREX: [
-                        { symbol: 'EUR / USD', basePrice: 1.0845, volatility: 0.0025, decimals: 4 },
-                        { symbol: 'GBP / USD', basePrice: 1.2910, volatility: 0.0030, decimals: 4 },
-                        { symbol: 'USD / JPY', basePrice: 151.40, volatility: 0.0035, decimals: 2 }
+                        { symbol: 'EUR / USD', basePrice: 1.0845, volatility: 0.0025, decimals: 4, currency: '' },
+                        { symbol: 'GBP / USD', basePrice: 1.2910, volatility: 0.0030, decimals: 4, currency: '' },
+                        { symbol: 'USD / JPY', basePrice: 151.40, volatility: 0.0035, decimals: 2, currency: '' }
                     ]
                 };
 
@@ -1487,9 +1493,11 @@
         class ChartRenderer {
             constructor(canvasId) {
                 this.canvas = document.getElementById(canvasId);
-                this.ctx = this.canvas.getContext('2d');
+                this.ctx = this.canvas.getContext('2d', { alpha: false });
                 this.candles = [];
+                this.frame = 0;
                 this.decimals = 2;
+                this.currency = '$';
                 this.meta = {};
 
                 // Visual Toggles
@@ -1538,6 +1546,7 @@
                     const padLeft = 14;
                     const padRight = 68;
                     const plotWidth = rect.width - padLeft - padRight;
+                    const before = this.hoverIndex;
 
                     if (this.mouseX >= padLeft && this.mouseX <= padLeft + plotWidth && this.candles.length > 0) {
                         const slotWidth = plotWidth / this.view.span;
@@ -1546,18 +1555,12 @@
                     } else {
                         this.hoverIndex = -1;
                     }
-                    this.updateTooltip();
+                    if (this.hoverIndex !== before) this.updateTooltip();
                     this.render();
                 };
 
                 this.canvas.addEventListener('mousemove', (e) => updateHover(e.clientX, e.clientY));
-                this.canvas.addEventListener('mouseleave', () => {
-                    this.hoverIndex = -1;
-                    this.mouseX = -1;
-                    this.mouseY = -1;
-                    this.updateTooltip();
-                    this.render();
-                });
+                this.canvas.addEventListener('mouseleave', () => this.clearHover());
 
                 this.canvas.addEventListener('touchmove', (e) => {
                     if (e.touches && e.touches.length > 0) {
@@ -1565,11 +1568,17 @@
                     }
                 }, { passive: true });
 
-                this.canvas.addEventListener('touchend', () => {
-                    this.hoverIndex = -1;
-                    this.updateTooltip();
-                    this.render();
-                });
+                // touchcancel fires instead of touchend when a swipe turns into a page scroll
+                this.canvas.addEventListener('touchend', () => this.clearHover());
+                this.canvas.addEventListener('touchcancel', () => this.clearHover());
+            }
+
+            clearHover() {
+                this.hoverIndex = -1;
+                this.mouseX = -1;
+                this.mouseY = -1;
+                this.updateTooltip();
+                this.render();
             }
 
             resize() {
@@ -1578,11 +1587,15 @@
                 const dpr = window.devicePixelRatio || 1;
                 const width = parent.clientWidth;
                 const height = parent.clientHeight;
+                // Resizing wipes the canvas and reallocates its memory, so only do it when needed
+                if (width === this.width && height === this.height && dpr === this.dpr) return;
+                this.dpr = dpr;
                 this.canvas.width = Math.max(1, Math.floor(width * dpr));
                 this.canvas.height = Math.max(1, Math.floor(height * dpr));
                 this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 this.width = width;
                 this.height = height;
+                this.paint(); // right away, so the wiped canvas is never shown
             }
 
             isZoomed() { return this.view.span < this.totalSlots - 0.01; }
@@ -1704,6 +1717,7 @@
             }
 
             findFVGs() {
+                if (this.gaps) return this.gaps;
                 const c = this.candles, out = [];
                 for (let i = 2; i < c.length; i++) {
                     const a = c[i - 2], b = c[i];
@@ -1717,7 +1731,7 @@
                     }
                     out.push({ i, bull, top, bottom, filledAt });
                 }
-                return out;
+                return (this.gaps = out);
             }
 
             setData(candles, decimals = 2, meta = {}) {
@@ -1726,6 +1740,8 @@
                 const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
                 if (sig !== this._sig) {
                     this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.hoverIndex = -1; // the old chart's candle details don't belong to this one
+                    this.updateTooltip();
                     this.resetZoom(false);
                 } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
                     const shift = Math.round((candles[0].time - this._t0) / 60);
@@ -1738,15 +1754,19 @@
                 this.candles = candles;
                 this.decimals = decimals;
                 this.meta = meta;
+                this.averages = this.gaps = null; // worked out again on the next paint
+                if (this.hoverIndex >= 0) this.updateTooltip();
                 this.render();
             }
 
+            // Building a number formatter is slow, so keep one per number of decimals
             formatPrice(val) {
-                return Number(val).toLocaleString('en-US', {
-                    minimumFractionDigits: this.decimals,
-                    maximumFractionDigits: this.decimals
-                });
+                const cache = this.formatters || (this.formatters = {}), d = this.decimals;
+                if (!cache[d]) cache[d] = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+                return cache[d].format(val);
             }
+
+            formatMoney(val) { return this.currency + this.formatPrice(val); }
 
             calculateEMA(period) {
                 const k = 2 / (period + 1);
@@ -1799,7 +1819,14 @@
                 }
             }
 
+            // However many changes happen between two screen refreshes, the chart is drawn once
             render() {
+                if (!this.frame) this.frame = requestAnimationFrame(() => this.paint());
+            }
+
+            // Draws now. Use render() unless the pixels are needed immediately.
+            paint() {
+                if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
                 if (!this.ctx || !this.width || !this.height) return;
                 const ctx = this.ctx;
                 const w = this.width;
@@ -1830,6 +1857,7 @@
                 const firstVis = Math.max(0, Math.floor(this.view.start));
                 const lastVis = Math.min(this.candles.length - 1, Math.ceil(this.view.start + this.view.span) - 1);
                 const inView = lastVis >= firstVis ? this.candles.slice(firstVis, lastVis + 1) : this.candles;
+                const firstDrawn = lastVis >= firstVis ? firstVis : 0;
                 inView.forEach(c => {
                     if (c.low < minPrice) minPrice = c.low;
                     if (c.high > maxPrice) maxPrice = c.high;
@@ -1923,8 +1951,8 @@
                 if (this.showVolume && maxVol > 0) {
                     const volBaseY = h - padBottom;
                     const barW = Math.max(2, slotWidth * 0.62);
-                    this.candles.forEach((c, i) => {
-                        const x = indexToX(i) - barW / 2;
+                    inView.forEach((c, n) => {
+                        const x = indexToX(firstDrawn + n) - barW / 2;
                         const barH = (c.volume / maxVol) * volumeHeight;
                         const isUp = c.close >= c.open;
                         ctx.fillStyle = isUp ? 'rgba(16, 185, 129, 0.24)' : 'rgba(244, 63, 94, 0.24)';
@@ -1935,8 +1963,8 @@
                 // 4. Price Series (Candlesticks or Smooth Area Line)
                 if (this.chartType === 'CANDLE') {
                     const candleW = Math.max(3, slotWidth * 0.64);
-                    this.candles.forEach((c, i) => {
-                        const x = indexToX(i);
+                    inView.forEach((c, n) => {
+                        const x = indexToX(firstDrawn + n);
                         const isUp = c.close >= c.open;
                         const color = isUp ? '#10b981' : '#f43f5e';
 
@@ -1991,8 +2019,8 @@
 
                 // 5. Moving Averages (9 EMA & 21 SMA)
                 if (this.showMA && this.candles.length > 2) {
-                    const ema9 = this.calculateEMA(9);
-                    const sma21 = this.calculateSMA(21);
+                    if (!this.averages) this.averages = { ema9: this.calculateEMA(9), sma21: this.calculateSMA(21) };
+                    const { ema9, sma21 } = this.averages;
 
                     // Draw 9 EMA
                     ctx.save();
@@ -2219,7 +2247,8 @@
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
-                    if (this.phase === 'READY') {
+                    // Mid-trade, the new market starts with the next chart
+                    if (this.phase !== 'ANIMATING') {
                         this.loadNewScenario();
                     }
                 });
@@ -2441,6 +2470,8 @@
                     }
 
                     if (!['ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].includes(e.code)) return;
+                    // Ctrl+S, Cmd+W and the like belong to the browser
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
                     // Shortcuts are off while any dialog is open, so nothing happens out of sight
                     if (this.isDialogOpen()) return;
                     e.preventDefault();
@@ -2530,13 +2561,14 @@
 
                 this.syncHintBannerUI();
 
-                if (reloadScenario && this.phase === 'READY') {
+                if (reloadScenario && (this.phase === 'READY' || this.phase === 'RESULT')) {
                     this.loadNewScenario();
                 }
             }
 
             syncHintBannerUI() {
                 const banner = document.getElementById('hintBanner');
+                this.fillHint();
                 if (this.chart.showHint && this.difficulty !== 'HARD') {
                     banner.classList.remove('hidden');
                 } else {
@@ -2548,6 +2580,17 @@
                 }, 10);
             }
 
+            // The clue is only written into the page while it is showing, so it can't be read
+            // from the page source without counting as a used hint
+            fillHint() {
+                const sc = this.currentScenario;
+                if (!sc || sc.live || !sc.historyCandles) return;
+                const show = this.chart.showHint && this.difficulty !== 'HARD';
+                document.getElementById('hintTitle').textContent = show ? `Setup Clue: ${sc.pattern.name}` : '';
+                document.getElementById('hintRsiBadge').textContent = `RSI(14): ${sc.rsi.toFixed(1)}`;
+                document.getElementById('hintDescription').textContent = show ? sc.pattern.hint : '';
+            }
+
             openModal(title, body, confirmText) {
                 document.getElementById('modalTitle').textContent = title;
                 document.getElementById('modalBody').textContent = body;
@@ -2556,7 +2599,7 @@
             }
 
             isDialogOpen() {
-                return [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
+                return Boolean(document.getElementById('mpSplash')) || [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
             }
 
             // Keep the practice account on this device between visits
@@ -2728,7 +2771,7 @@
                     this.saveOpenChart(this.currentScenario);
                 }
                 this.hintUsedThisRound = this.chart.showHint && this.difficulty !== 'HARD';
-                const { asset, timeframe, pattern, keyLevel, rsi, historyCandles } = this.currentScenario;
+                const { asset, timeframe, pattern, keyLevel, historyCandles } = this.currentScenario;
 
                 // Hide outcome overlay
                 document.getElementById('outcomeOverlay').classList.add('hidden');
@@ -2745,17 +2788,15 @@
 
                 document.getElementById('chartTicker').textContent = asset.symbol;
                 document.getElementById('chartTimeframe').textContent = timeframe;
-                document.getElementById('chartCurrentPrice').textContent = '$' + Number(latestClose).toLocaleString('en-US', { minimumFractionDigits: asset.decimals, maximumFractionDigits: asset.decimals });
+                this.chart.decimals = asset.decimals;
+                this.chart.currency = asset.currency === undefined ? '$' : asset.currency;
+                document.getElementById('chartCurrentPrice').textContent = this.chart.formatMoney(latestClose);
 
                 const changeEl = document.getElementById('chartSetupChange');
                 changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
                 changeEl.className = `font-mono text-xs font-medium ${pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
-                // Update Hint Banner content
-                const hintsAllowed = this.difficulty !== 'HARD';
-                document.getElementById('hintTitle').textContent = hintsAllowed ? `Setup Clue: ${pattern.name}` : 'Hints locked';
-                document.getElementById('hintRsiBadge').textContent = `RSI(14): ${rsi.toFixed(1)}`;
-                document.getElementById('hintDescription').textContent = hintsAllowed ? pattern.hint : '';
+                this.fillHint();
 
                 // Render initial historical chart
                 this.chart.resize();
@@ -2807,7 +2848,7 @@
                         visibleCandles.push(nextCandle);
 
                         // Update live price ticker during reveal
-                        document.getElementById('chartCurrentPrice').textContent = '$' + this.chart.formatPrice(nextCandle.close);
+                        document.getElementById('chartCurrentPrice').textContent = this.chart.formatMoney(nextCandle.close);
                         this.sound.playTick(nextCandle.close >= nextCandle.open);
 
                         this.chart.setData(visibleCandles, asset.decimals, {
@@ -2869,20 +2910,21 @@
                 const roiEl = document.getElementById('outcomeRoi');
                 const expEl = document.getElementById('outcomeExplanation');
 
-                badge.textContent = isWin ? 'PROFIT' : 'LOSS';
+                const flat = pnl === 0; // a live price can end exactly where it started
+                badge.textContent = isWin ? 'PROFIT' : flat ? 'EVEN' : 'LOSS';
                 badge.className = `px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
-                    isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+                    isWin ? 'bg-emerald-500/20 text-emerald-400' : flat ? 'bg-slate-800 text-slate-300' : 'bg-rose-500/20 text-rose-400'
                 }`;
 
                 // Judge the pattern by where price went, not by whether the trade won:
                 // shorting a bullish setup that breaks down is a win, but the pattern failed.
                 const patternWorked = pattern.bias ? (pattern.bias === 'UP') === (rawMovePct > 0) : isWin;
-                title.textContent = !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
+                title.textContent = flat ? 'Price Did Not Move' : !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
                     : `${pattern.name} ${patternWorked ? 'Played Out' : 'Failed'}`;
 
                 const sign = pnl >= 0 ? '+' : '-';
                 pnlEl.textContent = `${sign}$${Math.abs(pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                pnlEl.className = `font-mono font-bold text-base ${isWin ? 'text-emerald-400' : 'text-rose-400'}`;
+                pnlEl.className = `font-mono font-bold text-base ${isWin ? 'text-emerald-400' : flat ? 'text-slate-300' : 'text-rose-400'}`;
 
                 dirEl.textContent = `${direction === 'UP' ? 'LONG' : 'SHORT'} ${this.leverage}x`;
                 moveEl.textContent = `${rawMovePct >= 0 ? '+' : ''}${rawMovePct.toFixed(2)}%`;
@@ -2895,6 +2937,7 @@
                 expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
+                this.chart.paint(); // the journal keeps a small picture of the finished chart
                 if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
 
                 overlay.classList.remove('hidden');
@@ -3013,8 +3056,8 @@
             }
         }
 
-        // Launch Market Pulse once DOM & Canvas are ready
-        window.onload = function () {
+        // The script sits at the end of the page, so everything it needs is already there
+        const launch = function () {
             const hooks = {}; // shared between the modules below; deliberately not on window
             (function () {
             const RANKS = [['Rookie', 0], ['Apprentice', 100], ['Trader', 300], ['Pro', 700], ['Market Wizard', 1500]];
@@ -3038,7 +3081,7 @@
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-none bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
+                d.className = 'pointer-events-none bg-slate-950 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), big ? 4000 : 2200);
@@ -3048,7 +3091,8 @@
             btn.className = 'px-2.5 py-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition cursor-pointer shrink-0';
             document.getElementById('btnAchievements').before(btn);
             const modal = document.createElement('div');
-            modal.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Trading Academy');
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3">
                     <div><h3 class="text-lg font-bold text-white">Trading Academy</h3><p id="mpRankLine" class="text-xs text-slate-400 mt-0.5"></p></div>
@@ -3096,12 +3140,27 @@
             const TAGS = ['Followed plan', 'Waited for setup', 'Chased price', 'Too big', 'Fear / FOMO', 'Ignored the trend'];
             const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             let entries = [], filter = 'all', timer = null, clearArmed = false;
-            try { entries = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(entries)) entries = []; } catch (e) { entries = []; }
+            // Only well-formed entries are used: one damaged entry must not stop the app from opening
+            const clean = (e) => ({
+                id: String(e.id).replace(/\D/g, ''), t: Number.isFinite(e.t) ? e.t : Date.now(), sym: String(e.sym || ''),
+                dir: e.dir === 'UP' ? 'UP' : 'DOWN', lev: [1, 2, 5].includes(e.lev) ? e.lev : 1, alloc: Number(e.alloc) || 0,
+                pnl: e.pnl, win: e.win === true, pat: String(e.pat || ''), hint: e.hint === true,
+                tags: Array.isArray(e.tags) ? e.tags.filter(t => TAGS.includes(t)) : [],
+                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : ''
+            });
+            try {
+                const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+                if (Array.isArray(saved)) entries = saved.filter(e => e && typeof e === 'object' && e.id && Number.isFinite(e.pnl)).map(clean).slice(0, 60);
+            } catch (e) {}
             const persist = () => {
                 try { localStorage.setItem(KEY, JSON.stringify(entries)); }
                 catch (e) { try { entries.slice(10).forEach(x => { x.img = ''; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e2) {} }
             };
-            const saveSoon = () => { clearTimeout(timer); timer = setTimeout(persist, 400); };
+            const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; persist(); }, 400); };
+            // Leaving the app right after typing must not lose the note
+            const saveNow = () => { if (timer) { clearTimeout(timer); timer = null; persist(); } };
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+            window.addEventListener('pagehide', saveNow);
             const fmt = (n) => (n >= 0 ? '+' : '-') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const rate = (a) => a.length ? Math.round(a.filter(x => x.win).length / a.length * 100) + '%' : '--';
 
@@ -3110,7 +3169,8 @@
             btn.className = 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0';
             document.getElementById('btnAchievements').before(btn);
             const modal = document.createElement('div');
-            modal.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Trade Journal');
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3"><div><h3 class="text-lg font-bold text-white">Trade Journal</h3><p class="text-xs text-slate-400 mt-0.5">Review your notes to spot habits. Small lessons add up.</p></div>
                 <button data-act="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
@@ -3148,14 +3208,14 @@
                     .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
                 insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
                 const list = entries.filter(e => filter === 'all' || (filter === 'win') === e.win);
-                listEl.innerHTML = list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>';
+                listEl.innerHTML = list.length ? list.map(card).join('') : `<p class="text-sm text-slate-500 text-center py-8">${entries.length ? 'No ' + (filter === 'win' ? 'wins' : 'losses') + ' in your journal yet.' : 'No entries yet. Finish a trade and add a note on the result card.'}</p>`;
             };
 
             const toast = (t) => {
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-none bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.className = 'pointer-events-none bg-slate-950 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), 2200);
@@ -3173,7 +3233,7 @@
                     const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${(e.tags || []).length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
                     try { await navigator.clipboard.writeText(text || 'Journal is empty'); toast('Journal copied'); } catch (e) { toast('Copy is not available here'); }
                 } else if (act === 'clear') {
-                    if (!clearArmed) { clearArmed = true; t.textContent = 'Click again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
+                    if (!clearArmed) { clearArmed = true; t.textContent = 'Tap again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
                     else { entries = []; clearArmed = false; t.textContent = 'Clear'; persist(); render(); }
                 }
             });
@@ -3212,25 +3272,26 @@
                     const e = Object.assign({ id: Date.now() + '' + Math.floor(Math.random() * 1000), t: Date.now(), tags: [], note: '', img: '' }, info);
                     entries.unshift(e);
                     entries = entries.slice(0, 60);
+                    try {
+                        const cv = document.getElementById('tradingCanvas'), th = document.createElement('canvas');
+                        th.width = 240; th.height = Math.max(1, Math.round(240 * cv.height / cv.width));
+                        th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height);
+                        e.img = th.toDataURL('image/jpeg', 0.6);
+                    } catch (err) {}
                     persist();
                     render();
                     buildForm(e);
-                    setTimeout(() => {
-                        try {
-                            const cv = document.getElementById('tradingCanvas'), th = document.createElement('canvas');
-                            th.width = 240; th.height = Math.max(1, Math.round(240 * cv.height / cv.width));
-                            th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height);
-                            e.img = th.toDataURL('image/jpeg', 0.6);
-                        } catch (err) {}
-                        saveSoon();
-                        render();
-                    }, 150);
                 }
             };
             render();
         })();
 
         const game = new MarketPulseGame(hooks);
+        // The price labels are drawn before their font has loaded, so draw them again once it has
+        if (document.fonts && document.fonts.load) {
+            Promise.all(['11px "JetBrains Mono"', 'bold 10px "JetBrains Mono"'].map(f => document.fonts.load(f)))
+                .then(() => game.chart.render()).catch(() => {});
+        }
         window.addEventListener('storage', (e) => {
             if (e.key === 'marketPulseAccount' || e.key === 'marketPulsePendingTrade') location.reload();
         });
@@ -3256,7 +3317,7 @@
             const explain = () => {
                 const ch = g.chart, c = ch.candles;
                 if (c.length < 10) return ['Not enough candles yet.'];
-                const f = (v) => '$' + ch.formatPrice(v);
+                const f = (v) => ch.formatMoney(v);
                 const n = Math.min(20, c.length - 1), last = c[c.length - 1].close, first = c[c.length - 1 - n].close;
                 const avg = c.slice(-n).reduce((s, x) => s + x.high - x.low, 0) / n, ratio = (last - first) / avg;
                 const out = [];
@@ -3297,7 +3358,8 @@
                 ['Not sure?', 'Tap Explain this chart for a plain-English read, or the Pattern Hint. It is fine to skip a setup when nothing looks clear. Choosing when not to trade is a real skill.']
             ];
             const gm = document.createElement('div');
-            gm.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            gm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            gm.setAttribute('role', 'dialog'); gm.setAttribute('aria-modal', 'true'); gm.setAttribute('aria-label', 'How to play');
             gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="legal/terms.html" data-legal="terms" class="text-xs text-slate-500 hover:text-slate-300 underline underline-offset-2">Terms and Privacy</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
             document.body.appendChild(gm);
             STEPS.forEach(([t, b], i) => {
@@ -3320,7 +3382,7 @@
             const TERMS_VERSION = '2026-12-17';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
-            dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            dm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
             dm.style.zIndex = '60';
             dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
                 + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Before you start</h3></div>'
@@ -3475,7 +3537,7 @@
             // Remove the stock-price key that older versions saved on this device
             try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
 
-            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, trade: null, clock: null, raf: 0 };
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, msgAt: 0, savedAt: 0, loaded: null, trade: null, clock: null, watch: null, raf: 0 };
             // Trades only open or close on a price from the live feed in the last few seconds,
             // never on an old price while the feed is reconnecting
             const FRESH_MS = 8000;
@@ -3516,27 +3578,39 @@
                 }
                 meta.drawKey = 'live:' + S.id;
                 g.chart.setData(view.map((x, i) => ({ index: i, time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: Math.round(x.volume * 1000) / 1000 })), 2, meta);
+                $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(c.slice(-WINDOW), 14).toFixed(1);
                 const first = view[0].close, lastP = S.last || view[view.length - 1].close, pct = (lastP - first) / first * 100;
-                $('chartCurrentPrice').textContent = '$' + g.chart.formatPrice(lastP);
+                $('chartCurrentPrice').textContent = g.chart.formatMoney(lastP);
                 const ch = $('chartSetupChange');
                 ch.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
                 ch.className = 'font-mono text-xs font-medium ' + (pct >= 0 ? 'text-emerald-400' : 'text-rose-400');
                 if (S.trade) updateTradeUI();
             };
 
-            const fetchJSON = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+            const fetchJSON = async (url) => {
+                const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+                try {
+                    const r = await fetch(url, { signal: stop.signal });
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return await r.json();
+                } finally { clearTimeout(timer); }
+            };
 
             const connect = async () => {
                 const gen = ++S.gen;
                 disconnect(false);
-                S.candles = []; S.last = null; S.lastAt = 0;
-                setPill('Connecting', 'wait'); setNote('');
+                // Reconnecting to the same market keeps its chart on screen until the new prices load.
+                // lastAt = 0 means nothing can be traded on those old prices.
+                if (S.loaded !== S.id) { S.candles = []; S.last = null; S.loaded = null; }
+                S.lastAt = 0;
+                setPill(S.loaded ? 'Reconnecting' : 'Connecting', 'wait'); setNote('');
                 draw();
                 try {
                     const rows = await fetchJSON('https://api.exchange.coinbase.com/products/' + S.id + '/candles?granularity=60');
                     if (gen !== S.gen) return;
                     S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
                     S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
+                    S.loaded = S.id;
                     if (S.trade) { // the candle list was reloaded, so find the entry candle again
                         let i = S.candles.length - 1;
                         while (i > 0 && S.candles[i].time > S.trade.at) i--;
@@ -3556,17 +3630,26 @@
                 S.ws = ws;
                 ws.onopen = () => {
                     if (gen !== S.gen) return ws.close();
-                    S.retry = 0;
+                    S.msgAt = Date.now();
                     ws.send(JSON.stringify(sub()));
                     setPill('Live', 'ok');
                 };
-                ws.onmessage = (ev) => { if (gen !== S.gen) return; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
+                ws.onmessage = (ev) => { if (gen !== S.gen) return; S.msgAt = Date.now(); S.retry = 0; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
                 ws.onclose = () => {
                     if (gen !== S.gen || !S.on) return;
                     setPill('Reconnecting', 'wait');
                     const wait = Math.min(30000, 1000 * Math.pow(2, S.retry++));
-                    S.retryTimer = setTimeout(() => openSocket(gen, url, sub, onMsg), wait);
+                    // A full reconnect also reloads the candles, so the minutes missed offline are filled in
+                    S.retryTimer = setTimeout(() => { if (S.on) connect(); }, wait);
                 };
+            };
+
+            // Phones can freeze a connection without closing it. If a visible chart hears nothing
+            // for 30 seconds, start a new connection.
+            const silent = (ms) => S.on && S.ws && S.ws.readyState === 1 && Date.now() - S.msgAt > ms;
+            const startWatch = () => {
+                clearInterval(S.watch);
+                S.watch = setInterval(() => { if (document.visibilityState === 'visible' && silent(30000)) connect(); }, 5000);
             };
 
             const disconnect = (bump) => {
@@ -3588,6 +3671,10 @@
                 const t = S.trade, move = (S.last - t.entry) / t.entry, dirMove = t.dir === 'UP' ? move : -move;
                 return Math.max(-t.alloc, t.alloc * dirMove * g.leverage);
             };
+            const saveTrade = () => {
+                S.savedAt = Date.now();
+                g.savePendingTrade({ pre: S.trade.pre, trade: { ...S.trade.record, exitPrice: S.last } });
+            };
             const updateTradeUI = () => {
                 const t = S.trade; if (!t) return;
                 const left = Math.max(0, t.endsAt - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
@@ -3596,8 +3683,9 @@
                 if (!fresh()) { closeBtn.textContent = 'Waiting for the live price...'; closeBtn.disabled = true; return; }
                 closeBtn.disabled = false;
                 closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
-                // Keep the open trade saved at the latest price, so closing the app settles it there
-                g.savePendingTrade({ pre: t.pre, trade: { ...t.record, exitPrice: S.last } });
+                // Keep the open trade saved at the latest price, so closing the app settles it there.
+                // Prices can change many times a second; once a second is enough for the save.
+                if (Date.now() - S.savedAt >= 1000) saveTrade();
                 if (left <= 0) finish();
             };
 
@@ -3667,16 +3755,19 @@
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
                 $('hintTitle').textContent = 'Live market';
                 $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
-                try { $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(S.candles.slice(-WINDOW), 14).toFixed(1); } catch (e) {}
+                if (changed) $('hintRsiBadge').textContent = 'RSI(14): --';
+                g.chart.currency = '$';
                 g.hintUsedThisRound = false;
                 g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
                 g.chart.resize();
-                if (changed) connect(); else draw();
+                if (changed) { startWatch(); connect(); } else draw();
             };
 
             const leave = () => {
                 if (!S.on) return;
                 S.on = false;
+                S.loaded = null;
+                clearInterval(S.watch); S.watch = null;
                 disconnect(true);
                 if (S.trade) g.clearPendingTrade();
                 clearInterval(S.clock); S.clock = null; S.trade = null;
@@ -3699,7 +3790,9 @@
             };
             // If the market changes mid-trade, the live trade still finishes on its own clock.
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && S.on && S.ws && S.ws.readyState > 1) connect();
+                if (!S.on) return;
+                if (document.visibilityState === 'hidden') { if (S.trade && fresh()) saveTrade(); }
+                else if ((S.ws && S.ws.readyState > 1) || silent(10000)) connect();
             });
         })();
 
@@ -3803,6 +3896,7 @@
             }
         })();
         };
+        launch();
     })();
     </script>
 </body>
