@@ -170,6 +170,8 @@
             color: #6ee7b7; background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .35);
         }
         #mpPaywall .mp-pw-card { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        /* Gold logo for Pro subscribers */
+        html[data-pro-plan="on"] #mpLogo { background-image: linear-gradient(to bottom right, #fbbf24, #d97706); box-shadow: 0 10px 15px -3px rgba(245, 158, 11, 0.3), 0 4px 6px -4px rgba(245, 158, 11, 0.3); }
         /* iPad in portrait: every header button stays in view (the rank is shown inside the Academy) */
         @media (min-width: 640px) and (max-width: 1023px) {
             #hudBar { flex-wrap: wrap; justify-content: flex-start; overflow: visible; }
@@ -225,7 +227,7 @@
             <!-- Brand, Market & Difficulty Selector -->
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <div id="mpLogo" class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
                         <!-- Custom SVG Chart Pulse Icon -->
                         <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0v5m0-5h-5" />
@@ -4537,6 +4539,7 @@
             const sync = () => {
                 const pro = Pro.isPro(), founder = Pro.isFounder(), freeUntil = Pro.subscribed() ? 0 : Pro.earlyUntil();
                 document.documentElement.dataset.pro = pro ? 'on' : 'locked';
+                document.documentElement.dataset.proPlan = Pro.subscribed() ? 'on' : 'off';
                 proBtn.className = founder
                     ? 'px-2.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-bold font-mono transition cursor-pointer shrink-0'
                     : pro
