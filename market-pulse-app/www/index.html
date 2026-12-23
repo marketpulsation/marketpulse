@@ -171,7 +171,9 @@
         }
         #mpPaywall .mp-pw-card { padding-bottom: env(safe-area-inset-bottom, 0px); }
         /* Gold logo for Pro subscribers */
-        html[data-pro-plan="on"] #mpLogo { background-image: linear-gradient(to bottom right, #fbbf24, #d97706); box-shadow: 0 10px 15px -3px rgba(245, 158, 11, 0.3), 0 4px 6px -4px rgba(245, 158, 11, 0.3); }
+        .mp-gold { background-image: linear-gradient(135deg, #fff3c4 0%, #f7c948 28%, #c98a0b 55%, #f5c842 78%, #fff1b8 100%); box-shadow: 0 0 0 1px rgba(255, 236, 170, 0.75) inset, 0 0 14px rgba(250, 190, 40, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.5); }
+        html[data-pro-plan="on"] #mpLogo { background-image: linear-gradient(135deg, #fff3c4 0%, #f7c948 28%, #c98a0b 55%, #f5c842 78%, #fff1b8 100%); box-shadow: 0 0 0 1px rgba(255, 236, 170, 0.75) inset, 0 0 14px rgba(250, 190, 40, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.5); }
+        html[data-pro-plan="on"] #mpLogo svg { color: #3b2502; filter: drop-shadow(0 1px 0 rgba(255, 245, 200, 0.6)); }
         /* iPad in portrait: every header button stays in view (the rank is shown inside the Academy) */
         @media (min-width: 640px) and (max-width: 1023px) {
             #hudBar { flex-wrap: wrap; justify-content: flex-start; overflow: visible; }
@@ -4541,7 +4543,7 @@
                 document.documentElement.dataset.pro = pro ? 'on' : 'locked';
                 document.documentElement.dataset.proPlan = Pro.subscribed() ? 'on' : 'off';
                 proBtn.className = founder
-                    ? 'px-2.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    ? 'mp-gold px-2.5 py-2 rounded-lg border border-amber-200 text-amber-950 hover:brightness-110 text-xs font-bold font-mono transition cursor-pointer shrink-0'
                     : pro
                     ? 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-mono transition cursor-pointer shrink-0'
                     : 'px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0';
