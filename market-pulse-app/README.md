@@ -36,7 +36,7 @@ purchases on its servers (`@revenuecat/purchases-capacitor`). Everything lives i
 `www/index.html`:
 
 - `PRO_CONFIG` sets the RevenueCat key, the entitlement id (`pro`) and the free limits
-  (20 charts a day, the latest 10 journal entries, the first 3 lessons).
+  (35 charts a day, the latest 10 journal entries, the first 3 lessons).
 - While `revenueCatAppleKey` is empty there is no paywall and every feature stays
   unlocked, so the app can ship before the store side is set up.
 - RevenueCat needs an entitlement called `pro` and a current offering with an Annual and
