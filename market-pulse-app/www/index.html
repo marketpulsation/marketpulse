@@ -747,7 +747,18 @@
             entitlement: 'pro',
             freeChartsPerDay: 20,
             freeJournalEntries: 10,
-            freeLessons: 3
+            freeLessons: 3,
+            // Founder pricing. While this is empty, the launch prices are shown as the founder price
+            // and everyone who subscribes is a founding member. When the prices go up, set it to the
+            // day they changed (for example '2027-03-01') in the same update, and choose "preserve
+            // prices for existing subscribers" in App Store Connect so founders keep theirs.
+            founderUntil: '',
+            // Players who had the app before Pro (1.0, builds up to lastFreeBuild) get every Pro
+            // feature free for this many months, counted from the first time they open 1.1.
+            // Nothing is charged when it ends; the app just goes back to the free limits.
+            earlyPlayerFreeMonths: 6,
+            lastFreeBuild: 19,
+            appStoreUrl: 'https://apps.apple.com/us/app/market-pulse-trading-practice/id6847442518'
         };
 
         const Pro = (() => {
@@ -757,7 +768,40 @@
             const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
             const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
             const listeners = [];
-            const empty = () => ({ active: false, expires: 0, trial: false, willRenew: false, product: '', manageUrl: '' });
+            const empty = () => ({ active: false, expires: 0, trial: false, willRenew: false, product: '', manageUrl: '', founder: false, since: 0 });
+            const founderEnd = Date.parse(PRO_CONFIG.founderUntil || '');
+            // Founder pricing is open until founderUntil (or for good while it is empty)
+            const founderOpen = () => !Number.isFinite(founderEnd) || Date.now() < founderEnd;
+            // A founding member first subscribed before founderUntil. The date comes from Apple
+            // through RevenueCat, so it can't be set by editing saved data.
+            const isFounderSince = (ms) => Number.isFinite(ms) && ms > 0 && (!Number.isFinite(founderEnd) || ms < founderEnd);
+
+            // Early players. On the first launch of this version, saved data from an older version
+            // means this player had the app before Pro. Apple's record of the first build they
+            // downloaded (from RevenueCat) also counts, so a reinstall doesn't lose it. The record
+            // is signed, and the clock can't be wound back to stretch the free time.
+            const EARLY_KEY = 'marketPulseEarly';
+            const addMonths = (ms, n) => { const d = new Date(ms); d.setMonth(d.getMonth() + n); return d.getTime(); };
+            let early = SecureStore.get(EARLY_KEY);
+            if (!early || typeof early.early !== 'boolean' || !Number.isFinite(early.seen)) {
+                // Only in the App Store app (the web copy never had 1.0), and only if nothing this
+                // version saves is there yet, so deleting the record later doesn't start it again
+                let legacy = false;
+                try {
+                    const has = (k) => localStorage.getItem(k) !== null;
+                    legacy = native && ![DAY_KEY, KEY].some(has)
+                        && ['marketPulseStoreV2', 'marketPulseAccount', 'marketPulseAcceptedTerms', 'marketPulseAcceptedDisclaimer', 'marketPulseSeenGuide', 'marketPulseSpeed', 'marketPulseSound'].some(has);
+                } catch (e) {}
+                const now = Date.now();
+                early = legacy ? { early: true, end: addMonths(now, PRO_CONFIG.earlyPlayerFreeMonths), seen: now } : { early: false, end: 0, seen: now };
+                SecureStore.set(EARLY_KEY, early);
+            } else if (Date.now() > early.seen) {
+                early.seen = Date.now();
+                SecureStore.set(EARLY_KEY, early);
+            }
+            const saveEarly = () => SecureStore.set(EARLY_KEY, early);
+            const earlyActive = () => early.early === true && Number.isFinite(early.end) && Math.max(Date.now(), early.seen) < early.end;
+            let wasEarly = earlyActive();
             let status = empty();
             let ready = null, refreshing = null;
 
@@ -768,16 +812,25 @@
             if (cached && cached.active === true && Number.isFinite(cached.expires) && Number.isFinite(cached.checked)
                 && cached.expires > Date.now() && cached.expires <= cached.checked + 367 * DAY_MS
                 && Date.now() > cached.checked - DAY_MS) {
-                status = { active: true, expires: cached.expires, trial: cached.trial === true, willRenew: cached.willRenew === true, product: String(cached.product || ''), manageUrl: '' };
+                const since = Number.isFinite(cached.since) ? cached.since : 0;
+                status = { active: true, expires: cached.expires, trial: cached.trial === true, willRenew: cached.willRenew === true, product: String(cached.product || ''), manageUrl: '', founder: isFounderSince(since), since };
             }
 
             const emit = () => listeners.slice().forEach(fn => { try { fn(); } catch (e) {} });
             const apply = (info) => {
                 if (!info || typeof info !== 'object') return status.active;
+                const firstBuild = parseInt(info.originalApplicationVersion, 10);
+                if (!early.early && Number.isFinite(firstBuild) && firstBuild > 0 && firstBuild <= PRO_CONFIG.lastFreeBuild) {
+                    early = { early: true, end: addMonths(Date.now(), PRO_CONFIG.earlyPlayerFreeMonths), seen: Math.max(Date.now(), early.seen) };
+                    saveEarly();
+                    wasEarly = true;
+                }
                 const all = info.entitlements && info.entitlements.active;
                 const ent = all ? all[PRO_CONFIG.entitlement] : null;
                 const active = !!ent && ent.isActive !== false;
                 const exp = active && ent.expirationDate ? Date.parse(ent.expirationDate) : NaN;
+                const first = active && ent.originalPurchaseDate ? Date.parse(ent.originalPurchaseDate) : NaN;
+                const since = Number.isFinite(first) ? first : 0;
                 status = active ? {
                     active: true,
                     // No expiry means a non-expiring purchase; check again within a month anyway
@@ -785,9 +838,11 @@
                     trial: ent.periodType === 'TRIAL',
                     willRenew: ent.willRenew === true,
                     product: String(ent.productIdentifier || ''),
-                    manageUrl: typeof info.managementURL === 'string' ? info.managementURL : ''
+                    manageUrl: typeof info.managementURL === 'string' ? info.managementURL : '',
+                    founder: isFounderSince(since),
+                    since
                 } : empty();
-                if (active) SecureStore.set(KEY, { active: true, expires: status.expires, trial: status.trial, willRenew: status.willRenew, product: status.product, checked: Date.now() });
+                if (active) SecureStore.set(KEY, { active: true, expires: status.expires, trial: status.trial, willRenew: status.willRenew, product: status.product, since, checked: Date.now() });
                 else SecureStore.remove(KEY);
                 emit();
                 return active;
@@ -815,8 +870,9 @@
                 return refreshing;
             };
 
-            const isPro = () => {
-                if (!enabled) return true;
+            // A paid (or trial) subscription from the App Store
+            const subscribed = () => {
+                if (!enabled) return false;
                 if (status.active && status.expires <= Date.now()) {
                     // Past the date Apple gave: lock until RevenueCat confirms a renewal
                     status = empty();
@@ -826,6 +882,14 @@
                 }
                 return status.active;
             };
+            const isPro = () => {
+                if (!enabled) return true;
+                if (subscribed()) return true;
+                const on = earlyActive();
+                if (wasEarly && !on) { wasEarly = false; setTimeout(emit, 0); } // free time just ended
+                return on;
+            };
+            if (enabled && wasEarly) setInterval(isPro, 60000);
 
             const cancelled = (e) => !!e && (e.userCancelled === true || (e.data && e.data.userCancelled === true) || String(e.code) === '1');
             const offerings = async () => {
@@ -897,7 +961,13 @@
             let paywall = null;
             const api = {
                 enabled, native, config: PRO_CONFIG,
-                isPro, init, refresh, offerings, trialEligible, buy, restore, chartsLeft, useChart,
+                isPro, init, refresh, offerings, trialEligible, buy, restore, chartsLeft, useChart, founderOpen,
+                isFounder: () => subscribed() && status.founder,
+                subscribed,
+                earlyUntil: () => (earlyActive() ? early.end : 0),
+                // Which early-player notices were shown, so each appears once
+                earlyNoticeSeen: (k) => !!early[k],
+                markEarlyNotice: (k) => { early[k] = true; saveEarly(); },
                 status: () => Object.assign({}, status),
                 canBuy: () => enabled && !!plugin(),
                 onChange(fn) { listeners.push(fn); },
@@ -4180,14 +4250,14 @@
                 ['Pro chart tools', 'Auto FVG, FVG Box, Fib and Measure.'],
                 ['Full journal and every lesson', 'Your whole trade history, plus export.']
             ];
-            const toast = (t) => {
+            const toast = (t, ms) => {
                 const c = $('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
                 d.className = 'pointer-events-none bg-slate-950 border border-emerald-500/40 text-emerald-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                 d.textContent = t;
                 c.appendChild(d);
-                setTimeout(() => d.remove(), 3200);
+                setTimeout(() => d.remove(), ms || 3200);
             };
             const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
@@ -4253,6 +4323,10 @@
                 </div>
                 <div id="mpPwOffer">
                     <ul class="px-5 space-y-2.5">${BENEFITS.map(([t, d]) => `<li class="flex gap-2.5"><svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><div><div class="text-sm font-semibold text-slate-100">${t}</div><div class="text-xs text-slate-400">${d}</div></div></li>`).join('')}</ul>
+                    <div id="mpPwFounder" class="hidden mx-5 mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3">
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-amber-300 font-bold">Founder price</div>
+                        <p class="text-xs text-slate-300 leading-relaxed mt-1">Subscribe at the launch price and keep it for as long as you stay subscribed. Founding members also get a Founder badge.</p>
+                    </div>
                     <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
                     <div class="px-5 pt-4">
                         <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
@@ -4263,6 +4337,12 @@
                     <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
                         <div class="text-sm font-bold text-emerald-300">Pro is active</div>
                         <p id="mpPwMemberLine" class="text-xs text-slate-300 mt-1"></p>
+                    </div>
+                    <div id="mpPwBadge" class="hidden mt-3 rounded-xl border border-amber-400/50 bg-gradient-to-br from-amber-400/20 to-amber-600/5 p-4 text-center">
+                        <div class="text-2xl leading-none text-amber-300" aria-hidden="true">\u2605</div>
+                        <div class="text-sm font-bold text-amber-200 mt-1">Founding Member</div>
+                        <p id="mpPwBadgeLine" class="text-xs text-slate-300 mt-1"></p>
+                        <button type="button" data-pw="share" class="mt-3 px-4 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 text-xs font-bold cursor-pointer">Share your badge</button>
                     </div>
                     <button type="button" data-pw="manage" class="mt-3 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
                 </div>
@@ -4374,6 +4454,9 @@
 
             const renderMember = () => {
                 const s = Pro.status();
+                const founder = Pro.isFounder();
+                $('mpPwBadge').classList.toggle('hidden', !founder);
+                if (founder) $('mpPwBadgeLine').textContent = s.since ? 'One of the first Pro members, since ' + fmtDate(s.since) + '.' : 'One of the first Pro members.';
                 $('mpPwMemberLine').textContent = s.trial
                     ? 'Free trial' + (s.willRenew ? ', then your plan starts on ' : ' ends on ') + fmtDate(s.expires) + '.'
                     : (s.willRenew ? 'Renews on ' : 'Ends on ') + fmtDate(s.expires) + '.';
@@ -4382,11 +4465,14 @@
             let lastFocus = null;
             function open(feature) {
                 lastFocus = document.activeElement;
-                const pro = Pro.isPro();
+                const pro = Pro.subscribed(), freeUntil = Pro.earlyUntil();
                 $('mpPwOffer').classList.toggle('hidden', pro);
                 $('mpPwMember').classList.toggle('hidden', !pro);
-                $('mpPwTitle').textContent = pro ? 'You\u2019re on Pro' : 'Practice without limits';
-                $('mpPwReason').textContent = pro ? 'Thanks for supporting Market Pulse.' : (REASONS[feature] || 'Everything in Market Pulse, unlocked.');
+                $('mpPwTitle').textContent = pro ? 'You\u2019re on Pro' : freeUntil ? 'Pro is free for you' : 'Practice without limits';
+                $('mpPwReason').textContent = pro ? 'Thanks for supporting Market Pulse.'
+                    : freeUntil ? 'Thanks for playing early. Every Pro feature is free for you until ' + fmtDate(freeUntil) + '. After that you go back to the free version, and you\u2019re never charged unless you subscribe.'
+                    : (REASONS[feature] || 'Everything in Market Pulse, unlocked.');
+                $('mpPwFounder').classList.toggle('hidden', pro || !Pro.founderOpen());
                 setMsg('');
                 if (pro) renderMember(); else loadPlans();
                 modal.classList.remove('hidden');
@@ -4433,6 +4519,15 @@
                 }
                 setBusy(false);
             });
+            modal.querySelector('[data-pw="share"]').addEventListener('click', async () => {
+                const text = 'I\u2019m a founding member of Market Pulse Pro \ud83d\udcc8 Practice trading with virtual money:';
+                const url = PRO_CONFIG.appStoreUrl;
+                try {
+                    if (navigator.share) { await navigator.share({ title: 'Market Pulse', text, url }); return; }
+                } catch (e) { if (e && e.name === 'AbortError') return; }
+                try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied. Paste it anywhere to share.'); }
+                catch (e) { setMsg('Sharing isn\u2019t available here.', true); }
+            });
             modal.querySelector('[data-pw="manage"]').addEventListener('click', () => {
                 window.open(Pro.status().manageUrl || 'https://apps.apple.com/account/subscriptions', '_blank');
             });
@@ -4440,14 +4535,23 @@
             // ---------- Keep the app in step with Pro ----------
             let wasPro = null;
             const sync = () => {
-                const pro = Pro.isPro();
+                const pro = Pro.isPro(), founder = Pro.isFounder(), freeUntil = Pro.subscribed() ? 0 : Pro.earlyUntil();
                 document.documentElement.dataset.pro = pro ? 'on' : 'locked';
-                proBtn.className = pro
+                proBtn.className = founder
+                    ? 'px-2.5 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/50 text-amber-200 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    : pro
                     ? 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-mono transition cursor-pointer shrink-0'
                     : 'px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0';
-                proBtn.textContent = pro ? 'PRO' : 'Pro';
+                proBtn.textContent = founder ? '\u2605 PRO' : pro ? 'PRO' : 'Pro';
                 if (!pro) { const go = document.createElement('span'); go.className = 'mp-go'; go.textContent = 'Go '; proBtn.prepend(go); }
-                proBtn.setAttribute('aria-label', pro ? 'Market Pulse Pro is active' : 'Go Pro');
+                proBtn.setAttribute('aria-label', founder ? 'Market Pulse Pro, founding member' : freeUntil ? 'Market Pulse Pro, free until ' + fmtDate(freeUntil) : pro ? 'Market Pulse Pro is active' : 'Go Pro');
+                if (freeUntil && !Pro.earlyNoticeSeen('told')) {
+                    Pro.markEarlyNotice('told');
+                    setTimeout(() => toast('Thanks for playing early! Every Pro feature is free for you until ' + fmtDate(freeUntil) + '.', 7000), 1500);
+                } else if (freeUntil && freeUntil - Date.now() < 7 * 86400000 && !Pro.earlyNoticeSeen('warned')) {
+                    Pro.markEarlyNotice('warned');
+                    setTimeout(() => toast('Your free Pro ends on ' + fmtDate(freeUntil) + '. Tap Pro to keep it.', 7000), 1500);
+                }
                 liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
                 if (wasPro === pro) return;
                 const first = wasPro === null;
