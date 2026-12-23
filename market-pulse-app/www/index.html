@@ -595,7 +595,7 @@
                     <div>
                         <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                             Trader Achievements
-                            <span id="modalAchievementProgress" class="font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 10</span>
+                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 100</span>
                         </h3>
                         <p class="text-xs text-slate-400">Master price action, risk discipline, and difficulty challenges</p>
                     </div>
@@ -657,7 +657,7 @@
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
          * 1. SoundEngine: Short synthesized sounds via the Web Audio API (no audio files).
-         * 2. AchievementManager: Tracks 10 persistent achievements in localStorage with toast alerts.
+         * 2. AchievementManager: Tracks 100 persistent achievements (16 families, in stages) in localStorage with toast alerts.
          * 3. ScenarioGenerator: Generates realistic multi-regime OHLCV candlestick histories + future outcomes
          *    tailored to Easy, Medium, and Hard difficulty profiles (including Hard-mode fakeouts/stop-hunts).
          * 4. ChartRenderer: High-DPI responsive HTML5 Canvas renderer supporting Candlesticks, Line chart,
@@ -757,10 +757,10 @@
             // day they changed (for example '2027-03-01') in the same update, and choose "preserve
             // prices for existing subscribers" in App Store Connect so founders keep theirs.
             founderUntil: '',
-            // Players who had the app before Pro (1.0, builds up to lastFreeBuild) get every Pro
+            // Players who had the app before Pro (1.0, builds up to lastFreeBuild) can get every Pro
             // feature free for this many months, counted from the first time they open 1.1.
-            // Nothing is charged when it ends; the app just goes back to the free limits.
-            earlyPlayerFreeMonths: 6,
+            // 0 turns it off (logan, 2026-12-23: everyone starts on the same free plan).
+            earlyPlayerFreeMonths: 0,
             lastFreeBuild: 19,
             appStoreUrl: 'https://apps.apple.com/us/app/market-pulse-trading-practice/id6847442518'
         };
@@ -793,7 +793,7 @@
                 let legacy = false;
                 try {
                     const has = (k) => localStorage.getItem(k) !== null;
-                    legacy = native && ![DAY_KEY, KEY].some(has)
+                    legacy = native && PRO_CONFIG.earlyPlayerFreeMonths > 0 && ![DAY_KEY, KEY].some(has)
                         && ['marketPulseStoreV2', 'marketPulseAccount', 'marketPulseAcceptedTerms', 'marketPulseAcceptedDisclaimer', 'marketPulseSeenGuide', 'marketPulseSpeed', 'marketPulseSound'].some(has);
                 } catch (e) {}
                 const now = Date.now();
@@ -824,7 +824,7 @@
             const apply = (info) => {
                 if (!info || typeof info !== 'object') return status.active;
                 const firstBuild = parseInt(info.originalApplicationVersion, 10);
-                if (!early.early && Number.isFinite(firstBuild) && firstBuild > 0 && firstBuild <= PRO_CONFIG.lastFreeBuild) {
+                if (!early.early && PRO_CONFIG.earlyPlayerFreeMonths > 0 && Number.isFinite(firstBuild) && firstBuild > 0 && firstBuild <= PRO_CONFIG.lastFreeBuild) {
                     early = { early: true, end: addMonths(Date.now(), PRO_CONFIG.earlyPlayerFreeMonths), seen: Math.max(Date.now(), early.seen) };
                     saveEarly();
                     wasEarly = true;
@@ -1077,89 +1077,80 @@
                 this.sound = soundEngine;
                 this.storageKey = 'market_pulse_achievements_v1';
 
-                this.definitions = [
-                    {
-                        id: 'first_execution',
-                        title: 'First Execution',
-                        desc: 'Complete your very first trade in the simulator.',
-                        icon: '🎯',
-                        target: 1,
-                        getProgress: (s) => s.totalTrades
-                    },
-                    {
-                        id: 'hot_streak',
-                        title: 'Hot Streak',
-                        desc: 'Win 3 consecutive trades in a row.',
-                        icon: '🔥',
-                        target: 3,
-                        getProgress: (s) => s.bestStreak
-                    },
-                    {
-                        id: 'market_wizard',
-                        title: 'Market Wizard',
-                        desc: 'Achieve an extraordinary streak of 5 wins in a row.',
-                        icon: '🧙‍♂️',
-                        target: 5,
-                        getProgress: (s) => s.bestStreak
-                    },
-                    {
-                        id: 'disciplined_trader',
-                        title: 'Disciplined Trader',
-                        desc: 'Use "Skip Setup" 3 times to pass on marginal trades.',
-                        icon: '🛡️',
-                        target: 3,
-                        getProgress: (s) => s.skipsCount
-                    },
-                    {
-                        id: 'risk_manager',
-                        title: 'Risk Manager',
-                        desc: 'Win 3 trades while risking 25% or less per trade.',
-                        icon: '⚖️',
-                        target: 3,
-                        getProgress: (s) => s.conservativeWins
-                    },
-                    {
-                        id: 'high_roller',
-                        title: 'High Roller',
-                        desc: 'Win a trade using 5x leverage with 50%+ allocation.',
-                        icon: '💎',
-                        target: 1,
-                        getProgress: (s) => s.highRollerWins
-                    },
-                    {
-                        id: 'portfolio_doubler',
-                        title: 'Portfolio Doubler',
-                        desc: 'Grow your virtual equity from $10,000 to $20,000+.',
-                        icon: '🚀',
-                        target: 20000,
-                        isCurrency: true,
-                        getProgress: (s) => Math.floor(s.peakBalance)
-                    },
-                    {
-                        id: 'hard_survivor',
-                        title: 'Hard Mode Survivor',
-                        desc: 'Win 3 trades on Hard difficulty without hints.',
-                        icon: '⚔️',
-                        target: 3,
-                        getProgress: (s) => s.hardWins
-                    },
-                    {
-                        id: 'chart_technician',
-                        title: 'Chart Technician',
-                        desc: 'Win 5 trades purely reading price action (no Pattern Hints).',
-                        icon: '📊',
-                        target: 5,
-                        getProgress: (s) => s.noHintWins
-                    },
-                    {
-                        id: 'comeback_kid',
-                        title: 'Comeback Kid',
-                        desc: 'Recover back above $10,000 after dropping below $7,500.',
-                        icon: '🦅',
-                        target: 1,
-                        getProgress: (s) => s.comebackAchieved ? 1 : 0
-                    }
+                // 100 achievements in 16 families. Each family unlocks in stages. The ten from 1.0
+                // keep their ids (marked "keep"), so nobody loses one they already earned.
+                const n = (v) => v.toLocaleString('en-US');
+                const money = (v) => '$' + (v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? (v / 1000) + 'K' : v);
+                this.families = [
+                    { key: 'charts', name: 'Practice Charts', icon: '📈', get: (s) => s.totalTrades,
+                        stages: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], title: (v) => n(v) + ' Charts', desc: (v) => 'Complete ' + n(v) + ' practice charts.' },
+                    { key: 'firsts', name: 'Firsts', icon: '🎯', custom: [
+                        { id: 'first_execution', title: 'First Execution', desc: 'Complete your very first trade in the simulator.', target: 1, get: (s) => s.totalTrades },
+                        { id: 'first_win', title: 'First Win', desc: 'Win your first practice trade.', target: 1, get: (s) => s.totalWins },
+                        { id: 'first_loss', title: 'Lesson Learned', desc: 'Take your first loss. Every trader does.', target: 1, get: (s) => s.totalLosses }
+                    ] },
+                    { key: 'wins', name: 'Total Wins', icon: '🏆', get: (s) => s.totalWins,
+                        stages: [5, 10, 25, 50, 75, 100, 150, 200, 300, 500], title: (v) => n(v) + ' Wins', desc: (v) => 'Win ' + n(v) + ' practice trades.' },
+                    { key: 'streak', name: 'Win Streaks', icon: '🔥', get: (s) => s.bestStreak,
+                        stages: [3, 4, 5, 6, 7, 8, 10, 12, 15, 20], keep: { 3: ['hot_streak', 'Hot Streak'], 5: ['market_wizard', 'Market Wizard'] },
+                        title: (v) => v + ' in a Row', desc: (v) => 'Win ' + v + ' trades in a row.' },
+                    { key: 'peak', name: 'Peak Equity', icon: '🚀', get: (s) => Math.floor(s.peakBalance), currency: true,
+                        stages: [12500, 15000, 20000, 30000, 50000, 75000, 100000, 250000, 500000, 1000000], keep: { 20000: ['portfolio_doubler', 'Portfolio Doubler'] },
+                        title: (v) => money(v) + ' Account', desc: (v) => 'Grow your practice account to ' + money(v) + ' or more.' },
+                    { key: 'days', name: 'Days Played', icon: '📅', get: (s) => s.daysPlayed,
+                        stages: [2, 3, 5, 7, 14, 21, 30, 45, 60, 100], title: (v) => v + ' Days', desc: (v) => 'Trade on ' + v + ' different days.' },
+                    { key: 'markets', name: 'Every Market', icon: '🌍', custom: [].concat(
+                        ...[['stocks', 'Stocks', 'stock'], ['crypto', 'Crypto', 'crypto'], ['forex', 'Forex', 'forex']].map(([k, label, word]) => [5, 25, 50].map(v => ({
+                            id: 'market_' + k + '_' + v, title: label + ' ' + v, desc: 'Win ' + v + ' ' + word + ' trades.', target: v, get: (s) => s['wins_' + k]
+                        })))) },
+                    { key: 'live', name: 'Live Crypto', icon: '⚡', pro: true, get: (s) => s.liveWins,
+                        stages: [1, 10, 25], title: (v) => v === 1 ? 'First Live Win' : 'Live Wins ' + v, desc: (v) => v === 1 ? 'Win a trade on live crypto prices.' : 'Win ' + v + ' trades on live crypto prices.' },
+                    { key: 'skips', name: 'Discipline', icon: '🛡️', get: (s) => s.skipsCount,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['disciplined_trader', 'Disciplined Trader'] },
+                        title: (v) => 'Patience ' + v, desc: (v) => 'Use "Skip Setup" ' + v + ' times to pass on unclear charts.' },
+                    { key: 'risk', name: 'Risk Manager', icon: '⚖️', get: (s) => s.conservativeWins,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['risk_manager', 'Risk Manager'] },
+                        title: (v) => 'Small Size ' + v, desc: (v) => 'Win ' + v + ' trades while risking 25% or less.' },
+                    { key: 'nohint', name: 'Chart Reader', icon: '📊', get: (s) => s.noHintWins,
+                        stages: [5, 15, 30, 60, 100], keep: { 5: ['chart_technician', 'Chart Technician'] },
+                        title: (v) => 'No Hints ' + v, desc: (v) => 'Win ' + v + ' trades without the Pattern Hint.' },
+                    { key: 'hard', name: 'Hard Mode', icon: '⚔️', pro: true, get: (s) => s.hardWins,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['hard_survivor', 'Hard Mode Survivor'] },
+                        title: (v) => 'Hard Mode ' + v, desc: (v) => 'Win ' + v + ' trades on Hard.' },
+                    { key: 'leverage', name: 'Leverage', icon: '💎', custom: [
+                        { id: 'lev2_5', title: 'Double Up 5', desc: 'Win 5 trades with 2x leverage.', target: 5, get: (s) => s.lev2Wins },
+                        { id: 'lev2_25', title: 'Double Up 25', desc: 'Win 25 trades with 2x leverage.', target: 25, get: (s) => s.lev2Wins },
+                        { id: 'high_roller', title: 'High Roller', desc: 'Win a trade using 5x leverage with 50%+ allocation.', target: 1, get: (s) => s.highRollerWins, pro: true },
+                        { id: 'high_roller_5', title: 'High Roller 5', desc: 'Win 5 trades using 5x leverage with 50%+ allocation.', target: 5, get: (s) => s.highRollerWins, pro: true },
+                        { id: 'high_roller_25', title: 'High Roller 25', desc: 'Win 25 trades using 5x leverage with 50%+ allocation.', target: 25, get: (s) => s.highRollerWins, pro: true }
+                    ] },
+                    { key: 'learn', name: 'Learning', icon: '🎓', custom: [
+                        { id: 'lesson_1', title: 'Student', desc: 'Read a Trading Academy lesson.', target: 1, get: (s) => s.lessonsRead },
+                        { id: 'lesson_3', title: 'Bookworm', desc: 'Read 3 Trading Academy lessons.', target: 3, get: (s) => s.lessonsRead },
+                        { id: 'lesson_all', title: 'Graduate', desc: 'Read every Trading Academy lesson.', target: 9, get: (s) => s.lessonsRead, pro: true },
+                        { id: 'explain_1', title: 'Curious', desc: 'Use "Explain this chart".', target: 1, get: (s) => s.explainsUsed },
+                        { id: 'explain_10', title: 'Analyst', desc: 'Use "Explain this chart" on 10 charts.', target: 10, get: (s) => s.explainsUsed },
+                        { id: 'explain_50', title: 'Researcher', desc: 'Use "Explain this chart" on 50 charts.', target: 50, get: (s) => s.explainsUsed }
+                    ] },
+                    { key: 'comeback', name: 'Comebacks', icon: '🦅', get: (s) => Math.max(s.comebacks, s.comebackAchieved ? 1 : 0),
+                        stages: [1, 3], keep: { 1: ['comeback_kid', 'Comeback Kid'] },
+                        title: (v) => 'Comeback ' + v, desc: (v) => 'Climb back above $10K after dropping below $7.5K' + (v > 1 ? ', ' + v + ' times.' : '.') },
+                    { key: 'journal', name: 'Journal', icon: '📝', custom: [
+                        { id: 'note_1', title: 'Note Taker', desc: 'Write a note on a trade in your journal.', target: 1, get: (s) => s.notesWritten },
+                        { id: 'note_10', title: 'Trade Reviewer', desc: 'Write notes on 10 trades.', target: 10, get: (s) => s.notesWritten }
+                    ] }
                 ];
+                // One flat list, in family order
+                this.definitions = [];
+                this.families.forEach(f => {
+                    f.items = f.custom
+                        ? f.custom.map(c => ({ ...c, pro: c.pro || f.pro }))
+                        : f.stages.map(v => {
+                            const k = f.keep && f.keep[v];
+                            return { id: k ? k[0] : f.key + '_' + v, title: k ? k[1] : f.title(v), desc: f.desc(v), target: v, get: f.get, pro: f.pro, isCurrency: f.currency };
+                        });
+                    f.items.forEach(it => { it.icon = f.icon; it.getProgress = (s) => Number(it.get(s)) || 0; this.definitions.push(it); });
+                });
 
                 this.load();
             }
@@ -1177,7 +1168,23 @@
                         hardWins: 0,
                         noHintWins: 0,
                         dippedBelow7500: false,
-                        comebackAchieved: false
+                        comebackAchieved: false,
+                        // Added in 1.1
+                        totalWins: 0,
+                        totalLosses: 0,
+                        daysPlayed: 0,
+                        lastDay: '',
+                        wins_stocks: 0,
+                        wins_crypto: 0,
+                        wins_forex: 0,
+                        liveWins: 0,
+                        lev2Wins: 0,
+                        lessonsRead: 0,
+                        lessonsMask: 0,
+                        explainsUsed: 0,
+                        notesWritten: 0,
+                        comebacks: 0,
+                        seeded: false
                     }
                 };
             }
@@ -1187,8 +1194,9 @@
                     const parsed = SecureStore.get(this.storageKey);
                     if (parsed && typeof parsed === 'object') {
                         const def = this.getDefaultState();
-                        this.unlocked = parsed.unlocked || {};
+                        this.unlocked = parsed.unlocked && typeof parsed.unlocked === 'object' ? parsed.unlocked : {};
                         this.stats = { ...def.stats, ...(parsed.stats || {}) };
+                        Object.keys(def.stats).forEach(k => { if (typeof this.stats[k] !== typeof def.stats[k]) this.stats[k] = def.stats[k]; });
                     } else {
                         const def = this.getDefaultState();
                         this.unlocked = def.unlocked;
@@ -1218,6 +1226,32 @@
                 this.evaluate();
             }
 
+            // Wins and losses weren't counted here before 1.1, so start them from the saved account
+            seedFromAccount(wins, losses) {
+                if (this.stats.seeded) return;
+                this.stats.seeded = true;
+                if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
+                if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                this.evaluate(true);
+            }
+
+            // Lessons are counted once each (by number), Explain once per chart, notes once per trade
+            recordLesson(i) {
+                const bit = 1 << i;
+                if (!Number.isInteger(i) || i < 0 || i > 30 || (this.stats.lessonsMask & bit)) return;
+                this.stats.lessonsMask |= bit;
+                this.stats.lessonsRead += 1;
+                this.evaluate();
+            }
+            recordExplain() { this.stats.explainsUsed += 1; this.evaluate(); }
+            static marketOf(symbol, live) {
+                const sym = String(symbol || '');
+                if (live || /USDT|BTC|ETH|SOL/.test(sym)) return 'crypto';
+                if (/^(EUR|GBP|USD|AUD|NZD|CHF|CAD) \/ /.test(sym)) return 'forex';
+                return 'stocks';
+            }
+            recordNote() { this.stats.notesWritten += 1; this.evaluate(); }
+
             recordTradeOutcome(event) {
                 const {
                     isWin,
@@ -1226,10 +1260,15 @@
                     allocationPct,
                     leverage,
                     difficulty,
-                    usedHint
+                    usedHint,
+                    market,
+                    live
                 } = event;
 
                 this.stats.totalTrades += 1;
+                if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
+                const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                if (day > this.stats.lastDay) { this.stats.lastDay = day; this.stats.daysPlayed += 1; }
                 if (streak > this.stats.bestStreak) {
                     this.stats.bestStreak = streak;
                 }
@@ -1241,6 +1280,8 @@
                 }
                 if (this.stats.dippedBelow7500 && balance >= 10000) {
                     this.stats.comebackAchieved = true;
+                    this.stats.dippedBelow7500 = false;
+                    this.stats.comebacks = Math.max(this.stats.comebacks, 0) + 1;
                 }
 
                 if (isWin) {
@@ -1256,12 +1297,15 @@
                     if (!usedHint) {
                         this.stats.noHintWins += 1;
                     }
+                    if (leverage === 2) this.stats.lev2Wins += 1;
+                    if (market === 'stocks' || market === 'crypto' || market === 'forex') this.stats['wins_' + market] += 1;
+                    if (live) this.stats.liveWins += 1;
                 }
 
                 this.evaluate();
             }
 
-            evaluate() {
+            evaluate(quiet) {
                 let newlyUnlocked = [];
 
                 this.definitions.forEach(ach => {
@@ -1277,6 +1321,8 @@
                 this.save();
                 this.updateBadgeCount();
 
+                if (quiet) return;
+                if (newlyUnlocked.length > 3) newlyUnlocked = newlyUnlocked.slice(-3); // don't flood the screen
                 newlyUnlocked.forEach((ach, idx) => {
                     setTimeout(() => {
                         this.showToast(ach);
@@ -1286,7 +1332,7 @@
             }
 
             updateBadgeCount() {
-                const unlockedCount = Object.keys(this.unlocked).length;
+                const unlockedCount = this.definitions.filter(a => this.unlocked[a.id]).length;
                 const total = this.definitions.length;
                 const badge = document.getElementById('hudAchievementCount');
                 if (badge) badge.textContent = `${unlockedCount}/${total}`;
@@ -1320,47 +1366,37 @@
 
             renderModal() {
                 const grid = document.getElementById('achievementsGrid');
-                const unlockedCount = Object.keys(this.unlocked).length;
+                const unlockedCount = this.definitions.filter(a => this.unlocked[a.id]).length;
                 const total = this.definitions.length;
 
                 document.getElementById('modalAchievementProgress').textContent = `${unlockedCount} / ${total}`;
                 document.getElementById('achievementOverallBar').style.width = `${(unlockedCount / total) * 100}%`;
 
-                grid.innerHTML = this.definitions.map(ach => {
-                    const isUnlocked = Boolean(this.unlocked[ach.id]);
-                    const rawProg = Math.min(ach.target, ach.getProgress(this.stats));
-                    const pct = Math.min(100, Math.round((rawProg / ach.target) * 100));
-
-                    const progressText = ach.isCurrency
-                        ? `$${rawProg.toLocaleString()} / $${ach.target.toLocaleString()}`
-                        : `${rawProg} / ${ach.target}`;
-
+                const fmt = (a, v) => (a.isCurrency ? '$' + Math.floor(v).toLocaleString('en-US') : Math.floor(v).toLocaleString('en-US'));
+                grid.innerHTML = this.families.map(f => {
+                    const done = f.items.filter(a => this.unlocked[a.id]).length;
+                    const next = f.items.find(a => !this.unlocked[a.id]);
+                    const allDone = !next;
+                    const prog = next ? Math.min(next.target, next.getProgress(this.stats)) : 1;
+                    const pct = next ? Math.min(100, Math.round((prog / next.target) * 100)) : 100;
+                    const chips = f.items.map(a => {
+                        const on = Boolean(this.unlocked[a.id]);
+                        return `<span title="${a.title}: ${a.desc}" class="text-[10px] font-mono px-1.5 py-0.5 rounded border ${on ? 'bg-amber-500/20 border-amber-500/50 text-amber-200' : 'bg-slate-900 border-slate-800 text-slate-500'}">${on ? '\u2713 ' : ''}${a.title}</span>`;
+                    }).join('');
                     return `
-                        <div class="rounded-xl p-3.5 border transition ${
-                            isUnlocked
-                                ? 'bg-amber-500/10 border-amber-500/40 shadow-sm'
-                                : 'bg-slate-950/75 border-slate-800/90 opacity-80'
-                        }">
+                        <div class="rounded-xl p-3.5 border ${allDone ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-950/75 border-slate-800/90'}">
                             <div class="flex items-start gap-3">
-                                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${
-                                    isUnlocked
-                                        ? 'bg-amber-500/20 border border-amber-500/40'
-                                        : 'bg-slate-900 border border-slate-800 grayscale'
-                                }">
-                                    ${ach.icon}
-                                </div>
+                                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${done ? 'bg-amber-500/20 border border-amber-500/40' : 'bg-slate-900 border border-slate-800 grayscale'}">${f.icon}</div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <h4 class="text-xs sm:text-sm font-bold ${isUnlocked ? 'text-white' : 'text-slate-300'} truncate">${ach.title}</h4>
-                                        ${isUnlocked
-                                            ? '<span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold shrink-0">Unlocked</span>'
-                                            : `<span class="text-[10px] font-mono text-slate-500 shrink-0">${progressText}</span>`
-                                        }
+                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
+                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${done} / ${f.items.length}</span>
                                     </div>
-                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${ach.desc}</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
                                     <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
-                                        <div class="h-full ${isUnlocked ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
+                                        <div class="h-full ${allDone ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
                                     </div>
+                                    <div class="flex flex-wrap gap-1 mt-2">${chips}</div>
                                 </div>
                             </div>
                         </div>
@@ -2493,6 +2529,7 @@
                 this.hintUsedThisRound = false;
 
                 this.restoreAccount();
+                this.achievements.seedFromAccount(this.wins, this.losses);
                 this.settlePendingTrade();
                 this.firstLoad = true;
                 this.initUI();
@@ -2989,7 +3026,8 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
-                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true });
+                const live = / \(live\)$/.test(String(t.symbol || ''));
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live });
                 this.saveAccount();
                 this.clearOpenChart();
             }
@@ -3201,7 +3239,9 @@
                     allocationPct: this.allocationPct,
                     leverage: this.leverage,
                     difficulty,
-                    usedHint: this.hintUsedThisRound || this.chart.showHint
+                    usedHint: this.hintUsedThisRound || this.chart.showHint,
+                    market: AchievementManager.marketOf(asset.symbol, !!this.currentScenario.live),
+                    live: !!this.currentScenario.live
                 });
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
@@ -3422,12 +3462,17 @@
             const renderLessons = () => {
                 const pro = Pro.isPro();
                 lessonsEl.innerHTML = LESSONS.map(([t, b], i) => (pro || i < PRO_CONFIG.freeLessons)
-                    ? `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`
+                    ? `<details data-lesson="${i}" class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`
                     : `<button type="button" data-pro-lesson class="w-full text-left bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2 cursor-pointer"><span class="text-sm font-semibold text-slate-400">${t}</span><span class="mp-pro-tag">PRO</span></button>`).join('');
             };
             renderLessons();
             Pro.onChange(renderLessons);
             lessonsEl.addEventListener('click', (e) => { if (e.target.closest('[data-pro-lesson]')) Pro.require('lessons'); });
+            // Opening a lesson counts toward the Learning achievements
+            lessonsEl.addEventListener('toggle', (e) => {
+                const d = e.target;
+                if (d.open && d.dataset && d.dataset.lesson !== undefined) game.achievements.recordLesson(parseInt(d.dataset.lesson, 10));
+            }, true);
             const refresh = () => {
                 const i = rankIdx(xp), cur = RANKS[i][1], next = RANKS[i + 1];
                 btn.textContent = 'Learn';
@@ -3598,7 +3643,11 @@
                     ['bg-indigo-500/25', 'border-indigo-400', 'text-indigo-200'].forEach(c => b.classList.toggle(c, i < 0));
                     saveSoon();
                 });
-                f.querySelector('textarea').addEventListener('input', (ev) => { e.note = ev.target.value; saveSoon(); });
+                let noted = !!(e.note && e.note.trim());
+                f.querySelector('textarea').addEventListener('input', (ev) => {
+                    e.note = ev.target.value; saveSoon();
+                    if (!noted && e.note.trim().length >= 3) { noted = true; game.achievements.recordNote(); }
+                });
             };
 
             hooks.journal = {
@@ -3670,6 +3719,7 @@
                 out.push('This describes what already happened. It is not a prediction. Look for several clues pointing the same way, and keep your size small while you learn.');
                 return out;
             };
+            let explainedFor = null;
             explainBtn.addEventListener('click', () => {
                 if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; return; }
                 panel.textContent = '';
@@ -3681,6 +3731,7 @@
                 });
                 panel.classList.remove('hidden');
                 explainBtn.textContent = 'Hide explanation';
+                if (g.currentScenario && g.currentScenario !== explainedFor) { explainedFor = g.currentScenario; g.achievements.recordExplain(); }
             });
             hooks.hideExplain = () => { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; };
 
