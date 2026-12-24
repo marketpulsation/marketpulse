@@ -757,6 +757,10 @@
         // Purchases go through Apple and RevenueCat checks them on its own servers, so Pro
         // can't be switched on by editing saved data. The signed copy kept on the device only
         // keeps Pro working offline, and never past the expiry date Apple reported.
+        // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
+        // project, so the update heads-up knows when the App Store has something newer.
+        const APP_VERSION = '1.1';
+
         const PRO_CONFIG = {
             // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
             // While this is empty there is no paywall and every feature stays unlocked.
@@ -4780,6 +4784,78 @@
             Pro.onChange(sync);
             sync();
             Pro.init();
+        })();
+
+        // ==========================================
+        // 9. UPDATE HEADS-UP: tell players when a new version is on the App Store
+        // ==========================================
+        // Asks Apple's public lookup service (at most twice a day) for the App Store version and
+        // its release notes. Nothing about the player is sent. The web version is always current,
+        // so this runs in the iPhone and iPad app only.
+        (() => {
+            const C = window.Capacitor;
+            if (!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform())) return;
+            const LOOKUP = 'https://itunes.apple.com/lookup?id=6847442518&country=us';
+            const CHECKED = 'marketPulseUpdateChecked', SEEN = 'marketPulseUpdateSeen';
+            const newer = (a, b) => { // is version a newer than b?
+                const x = a.split('.').map(Number), y = b.split('.').map(Number);
+                for (let i = 0; i < Math.max(x.length, y.length); i++) {
+                    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+                }
+                return false;
+            };
+            const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+            const show = (version, notes) => {
+                const card = document.createElement('div');
+                card.id = 'mpUpdate';
+                card.setAttribute('role', 'dialog');
+                card.setAttribute('aria-labelledby', 'mpUpdateTitle');
+                card.className = 'fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl shadow-2xl p-4 animate-outcome';
+                card.innerHTML = '<div class="flex items-start gap-3">'
+                    + '<div class="w-9 h-9 shrink-0 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-lg" aria-hidden="true">\u2191</div>'
+                    + '<div class="min-w-0 flex-1"><h3 id="mpUpdateTitle" class="text-sm font-bold text-white"></h3>'
+                    + '<p class="text-xs text-slate-400 mt-0.5">A new version of Market Pulse is on the App Store.</p>'
+                    + '<p data-u="notes" class="hidden text-xs text-slate-300 mt-2 max-h-28 overflow-y-auto whitespace-pre-line leading-relaxed"></p></div></div>'
+                    + '<div class="flex justify-end gap-2 mt-3">'
+                    + '<button type="button" data-u="later" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 cursor-pointer">Later</button>'
+                    + '<button type="button" data-u="go" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 cursor-pointer">Update</button></div>';
+                card.querySelector('#mpUpdateTitle').textContent = 'Update ' + version + ' is out';
+                if (notes) {
+                    const n = card.querySelector('[data-u="notes"]');
+                    n.textContent = notes.length > 600 ? notes.slice(0, 600).replace(/\s+\S*$/, '') + '\u2026' : notes;
+                    n.classList.remove('hidden');
+                }
+                const close = () => { set(SEEN, version); card.remove(); };
+                card.querySelector('[data-u="later"]').addEventListener('click', close);
+                card.querySelector('[data-u="go"]').addEventListener('click', () => { close(); window.open(PRO_CONFIG.appStoreUrl, '_blank'); });
+                card.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 12px)'; // clear of the iPhone home bar
+                document.body.appendChild(card);
+            };
+
+            const check = async () => {
+                const last = Number(get(CHECKED)) || 0;
+                if (Math.abs(Date.now() - last) < 12 * 3600000) return;
+                let info;
+                try {
+                    const ctl = new AbortController();
+                    const timer = setTimeout(() => ctl.abort(), 8000);
+                    const res = await fetch(LOOKUP, { cache: 'no-store', signal: ctl.signal });
+                    clearTimeout(timer);
+                    if (!res.ok) return;
+                    info = ((await res.json()).results || [])[0];
+                    set(CHECKED, String(Date.now()));
+                } catch (e) { return; } // offline or blocked: try again next time
+                const version = info && String(info.version || '');
+                if (!/^\d{1,3}(\.\d{1,3}){0,3}$/.test(version) || !newer(version, APP_VERSION) || get(SEEN) === version) return;
+                // Wait until the first-launch screens and any open window are out of the way
+                const ready = () => ![...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(d => d.getClientRects().length);
+                const notes = String(info.releaseNotes || '').trim();
+                const tryShow = (left) => { if (ready()) show(version, notes); else if (left > 0) setTimeout(() => tryShow(left - 1), 5000); };
+                tryShow(24);
+            };
+            setTimeout(check, 3000);
         })();
         };
         launch();
