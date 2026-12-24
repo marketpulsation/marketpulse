@@ -251,6 +251,7 @@
                     <option value="TECH">💻 Tech Stocks (NVDA / AAPL)</option>
                     <option value="CRYPTO">⚡ Crypto Volatility (BTC / SOL)</option>
                     <option value="FOREX">💱 Forex Majors (EUR / USD)</option>
+                    <option value="DAILY">📅 Daily Challenge</option>
                 </select>
 
                 <!-- Difficulty Selector Pill Group -->
@@ -333,6 +334,7 @@
                         <span id="chartTicker" class="font-mono font-bold text-sm sm:text-base text-white">NVDA / USD</span>
                         <span id="chartTimeframe" class="text-xs font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">1H</span>
                         <span id="chartDiffBadge" class="text-[10px] font-mono uppercase font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">MEDIUM</span>
+                        <span id="chartDailyBadge" class="hidden text-[10px] font-mono uppercase font-bold px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/40">Daily</span>
                     </div>
                     <div class="h-4 w-[1px] bg-slate-800"></div>
                     <div class="flex items-baseline gap-2">
@@ -407,6 +409,22 @@
                     <span class="flex items-center gap-1 text-sky-400"><span class="w-2 h-0.5 bg-sky-400 inline-block"></span>SMA 21</span>
                 </div>
 
+                <!-- Daily challenge already played today -->
+                <div id="dailyDone" class="hidden absolute inset-0 z-20 bg-slate-950/80 flex items-center justify-center p-4">
+                    <div role="status" class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl">
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-indigo-300 font-bold">Daily challenge</div>
+                        <h3 class="text-lg font-bold text-white mt-1">Done for today</h3>
+                        <p id="dailyDoneResult" class="text-sm font-semibold mt-2 text-slate-200"></p>
+                        <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-950/70 rounded-lg p-2 font-mono text-xs">
+                            <div><div class="text-[10px] text-slate-400">Day streak</div><div id="dailyDoneStreak" class="font-bold text-amber-300">0</div></div>
+                            <div><div class="text-[10px] text-slate-400">Best streak</div><div id="dailyDoneBest" class="font-bold text-white">0</div></div>
+                            <div><div class="text-[10px] text-slate-400">Won</div><div id="dailyDoneWins" class="font-bold text-white">0 of 0</div></div>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed mt-3">Everyone gets the same chart each day. A new one comes at midnight.</p>
+                        <button id="btnDailyBack" type="button" class="mt-4 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold cursor-pointer">Back to practice</button>
+                    </div>
+                </div>
+
                 <!-- Post-Round Outcome Overlay Card -->
                 <div id="outcomeOverlay" class="hidden absolute inset-x-3 bottom-3 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-slate-950 border border-slate-700 rounded-xl p-4 shadow-2xl animate-outcome z-20">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-2.5">
@@ -432,12 +450,14 @@
                         </div>
                     </div>
 
+                    <p id="outcomeDaily" class="hidden text-xs font-semibold text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
+
                     <p id="outcomeExplanation" class="text-xs text-slate-300 leading-relaxed mb-3">
                         Buyers defended the support level and broke above the 9 EMA with surging volume, triggering a momentum continuation wave.
                     </p>
 
                     <button id="btnNextChart" class="w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 cursor-pointer">
-                        <span>Next Market Setup</span>
+                        <span id="nextChartLabel">Next Market Setup</span>
                         <span class="text-[11px] font-mono bg-indigo-700/80 px-1.5 py-0.5 rounded text-indigo-200">SPACE</span>
                     </button>
                 </div>
@@ -1556,6 +1576,8 @@
         // ==========================================
         class ScenarioGenerator {
             constructor() {
+                // Normal charts use Math.random; the daily challenge swaps in a seeded one for a moment
+                this.rand = Math.random;
                 this.assets = {
                     TECH: [
                         { symbol: 'NVDA / USD', basePrice: 135.0, volatility: 0.014, decimals: 2 },
@@ -1697,17 +1719,17 @@
                 } else {
                     pool = this.assets[marketCategory] || this.assets.TECH;
                 }
-                const asset = pool[Math.floor(Math.random() * pool.length)];
+                const asset = pool[Math.floor(this.rand() * pool.length)];
 
                 // Filter patterns available for selected difficulty
                 const availablePatterns = this.patterns.filter(p => !p.hardOnly || profile.allowHardPatterns);
-                const pattern = availablePatterns[Math.floor(Math.random() * availablePatterns.length)];
+                const pattern = availablePatterns[Math.floor(this.rand() * availablePatterns.length)];
 
                 const historyCount = 48;
                 const candles = [];
 
                 // Randomize starting price slightly around basePrice
-                let price = asset.basePrice * (0.88 + Math.random() * 0.24);
+                let price = asset.basePrice * (0.88 + this.rand() * 0.24);
                 const vol = asset.volatility;
 
                 // Generate 48 historical candles tailored to the chosen chart pattern & difficulty noise
@@ -1715,7 +1737,7 @@
                     const progress = i / historyCount; // 0.0 to 1.0
                     let drift = 0;
                     let candleVolMult = profile.noiseMultiplier;
-                    let volumeBase = 1000 + Math.random() * 800;
+                    let volumeBase = 1000 + this.rand() * 800;
 
                     if (pattern.id === 'BULL_FLAG') {
                         if (progress < 0.35) {
@@ -1824,7 +1846,7 @@
 
                 const rsi = this.calculateRSI(candles, 14);
                 const timeframes = ['15M', '1H', '4H'];
-                const timeframe = timeframes[Math.floor(Math.random() * timeframes.length)];
+                const timeframe = timeframes[Math.floor(this.rand() * timeframes.length)];
 
                 // The future candles are NOT made here. They are made by generateOutcome() only
                 // after the player has locked in a direction, so the answer is never sitting in memory.
@@ -1839,7 +1861,34 @@
                 };
             }
 
+            // The daily challenge: one chart a day, the same for everyone on that date, with the
+            // same ending. It is always a Medium chart from the full market mix.
+            static seedOf(text) {
+                let h = 0x811c9dc5;
+                for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+                return h >>> 0;
+            }
+            withSeed(seed, fn) {
+                const prev = this.rand;
+                let a = seed >>> 0;
+                this.rand = () => { // mulberry32
+                    a = (a + 0x6D2B79F5) >>> 0;
+                    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+                try { return fn(); } finally { this.rand = prev; }
+            }
+            generateDaily(day) {
+                const scenario = this.withSeed(ScenarioGenerator.seedOf('mp-daily|' + day), () => this.generate('MIX', 'MEDIUM'));
+                scenario.daily = day;
+                return scenario;
+            }
+
             generateOutcome(scenario) {
+                if (scenario.daily && this.rand === Math.random) {
+                    return this.withSeed(ScenarioGenerator.seedOf('mp-daily-end|' + scenario.daily), () => this.generateOutcome(scenario));
+                }
                 const { asset, pattern, difficulty, historyCandles } = scenario;
                 const profile = this.difficultyProfiles[difficulty] || this.difficultyProfiles.MEDIUM;
                 const vol = asset.volatility;
@@ -1848,7 +1897,7 @@
 
                 // Patterns only tilt the odds a little (about 51-65%), so good reads still lose often
                 const effectiveWinProb = Math.min(0.65, Math.max(0.50, pattern.winProb + profile.winProbBonus));
-                const followsPattern = Math.random() < effectiveWinProb;
+                const followsPattern = this.rand() < effectiveWinProb;
                 const actualOutcomeDirection = followsPattern ? pattern.bias : (pattern.bias === 'UP' ? 'DOWN' : 'UP');
 
                 const futureCandles = [];
@@ -1858,17 +1907,17 @@
                 for (let j = 0; j < futureCount; j++) {
                     // In Hard mode, allow an initial head-fake wiggle on candles 0-1 before trend resolves
                     let stepSign = futureDirSign;
-                    if (difficulty === 'HARD' && j < 2 && Math.random() < 0.55) {
+                    if (difficulty === 'HARD' && j < 2 && this.rand() < 0.55) {
                         stepSign = -futureDirSign;
                     }
 
-                    const stepStrength = (0.44 + Math.random() * 0.48) * vol * stepSign;
-                    const noise = (Math.random() - 0.5) * 0.38 * vol * profile.noiseMultiplier;
+                    const stepStrength = (0.44 + this.rand() * 0.48) * vol * stepSign;
+                    const noise = (this.rand() - 0.5) * 0.38 * vol * profile.noiseMultiplier;
                     const candle = this.createCandle(
                         futurePrice,
                         stepStrength + noise,
                         vol * (1.05 * profile.noiseMultiplier),
-                        1400 + Math.random() * 1200,
+                        1400 + this.rand() * 1200,
                         historyCount + j
                     );
                     futureCandles.push(candle);
@@ -1882,9 +1931,9 @@
 
                 let target = null;
                 if (actualOutcomeDirection === 'UP' && rawPct < vol * 0.85) {
-                    target = entryPrice * (1 + vol * (1.25 + Math.random() * 1.2));
+                    target = entryPrice * (1 + vol * (1.25 + this.rand() * 1.2));
                 } else if (actualOutcomeDirection === 'DOWN' && rawPct > -vol * 0.85) {
-                    target = entryPrice * (1 - vol * (1.25 + Math.random() * 1.2));
+                    target = entryPrice * (1 - vol * (1.25 + this.rand() * 1.2));
                 }
                 if (target !== null) {
                     // Tilt the whole path a little at a time so it still looks like a natural move
@@ -1906,13 +1955,13 @@
             }
 
             createCandle(open, drift, volatility, volumeBase, index) {
-                const randomShock = (Math.random() - 0.5) * 2 * volatility;
+                const randomShock = (this.rand() - 0.5) * 2 * volatility;
                 const close = Math.max(0.0001, open * (1 + drift + randomShock));
                 const bodyHigh = Math.max(open, close);
                 const bodyLow = Math.min(open, close);
 
-                const upperWick = bodyHigh * (Math.random() * volatility * 0.75);
-                const lowerWick = bodyLow * (Math.random() * volatility * 0.75);
+                const upperWick = bodyHigh * (this.rand() * volatility * 0.75);
+                const lowerWick = bodyLow * (this.rand() * volatility * 0.75);
 
                 return {
                     index,
@@ -1920,7 +1969,7 @@
                     high: bodyHigh + upperWick,
                     low: Math.max(0.0001, bodyLow - lowerWick),
                     close,
-                    volume: Math.round(volumeBase * (0.7 + Math.random() * 0.8))
+                    volume: Math.round(volumeBase * (0.7 + this.rand() * 0.8))
                 };
             }
 
@@ -2691,6 +2740,7 @@
                 document.addEventListener('visibilitychange', () => {
                     if (document.visibilityState === 'visible' && this.phase === 'DEPLETED' && this.mode === 'zero'
                         && MarketPulseGame.today() > this.salaryDay && document.getElementById('customModal').classList.contains('hidden')) this.loadNewScenario();
+                    if (document.visibilityState === 'visible' && this.phase === 'DONE' && this.currentScenario && this.currentScenario.daily < MarketPulseGame.today()) this.loadNewScenario();
                 });
             }
 
@@ -2716,6 +2766,7 @@
                     }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
+                    if (this.marketCategory !== 'DAILY') this.hideDaily();
                     // Mid-trade, the new market starts with the next chart
                     if (this.phase !== 'ANIMATING') {
                         this.loadNewScenario();
@@ -2750,6 +2801,7 @@
                 document.getElementById('btnSkipSetup').addEventListener('click', () => {
                     if (this.phase === 'ANIMATING') return;
                     this.sound.playClick();
+                    if (this.currentScenario && this.currentScenario.daily) return; // one try, no skipping
                     if (this.phase === 'READY' && this.currentScenario && !this.currentScenario.live) {
                         this.achievements.recordSkip();
                     }
@@ -2758,7 +2810,12 @@
 
                 document.getElementById('btnNextChart').addEventListener('click', () => {
                     this.sound.playClick();
+                    if (this.currentScenario && this.currentScenario.daily) return this.leaveDaily();
                     this.loadNewScenario();
+                });
+                document.getElementById('btnDailyBack').addEventListener('click', () => {
+                    this.sound.playClick();
+                    this.leaveDaily();
                 });
 
                 // Chart Toggles
@@ -2978,13 +3035,14 @@
                         if (this.phase === 'READY') this.executeTrade('DOWN');
                     } else if (e.code === 'Space') {
                         e.preventDefault();
-                        if (this.phase === 'READY') {
+                        const daily = !!(this.currentScenario && this.currentScenario.daily);
+                        if (this.phase === 'READY' && !daily) {
                             this.sound.playClick();
                             if (this.currentScenario && !this.currentScenario.live) this.achievements.recordSkip();
                             this.loadNewScenario();
                         } else if (this.phase === 'RESULT') {
                             this.sound.playClick();
-                            this.loadNewScenario();
+                            if (daily) this.leaveDaily(); else this.loadNewScenario();
                         }
                     }
                 });
@@ -3346,6 +3404,10 @@
                         this.difficulty = reopened.scenario.difficulty;
                         this.applyDifficultyRules(false);
                     }
+                } else if (this.marketCategory === 'DAILY') {
+                    // The daily challenge doesn't use up a free chart, and isn't saved as the open chart:
+                    // the same date always makes the same chart
+                    this.currentScenario = this.generator.generateDaily(MarketPulseGame.today());
                 } else {
                     if (!Pro.useChart()) return this.showDailyLimit();
                     this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
@@ -3386,6 +3448,92 @@
                     keyLevel,
                     keyLevelType: pattern.keyLevelType
                 });
+
+                const daily = !!this.currentScenario.daily;
+                document.getElementById('dailyDone').classList.add('hidden');
+                document.getElementById('chartDailyBadge').classList.toggle('hidden', !daily);
+                document.getElementById('chartDiffBadge').classList.toggle('hidden', daily);
+                document.getElementById('btnSkipSetup').disabled = daily;
+                if (daily && this.readDaily().last >= this.currentScenario.daily) this.showDailyDone();
+            }
+
+            // ---------- Daily challenge ----------
+            // One try a day. The try is saved the moment the trade is placed, so closing the app
+            // during the reveal doesn't give a second go. Like the free chart counter, an edited
+            // record counts as today already played, and a clock set back can't reopen a day.
+            static yesterday(day) {
+                const [y, m, d] = day.split('-').map(Number);
+                const t = new Date(y, m - 1, d - 1);
+                return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+            }
+
+            readDaily() {
+                const KEY = 'marketPulseDailyChallenge', today = MarketPulseGame.today();
+                let raw = null;
+                try { raw = localStorage.getItem(KEY); } catch (e) {}
+                const v = SecureStore.get(KEY);
+                const count = (n) => Number.isInteger(n) && n >= 0 && n < 1e6;
+                const ok = v && typeof v.last === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(v.last)
+                    && count(v.streak) && count(v.best) && count(v.played) && count(v.wins) && v.wins <= v.played;
+                if (ok) return v;
+                const fresh = { last: '', streak: 0, best: 0, played: 0, wins: 0, result: null };
+                if (raw === null) return fresh;
+                const blocked = { ...fresh, last: today };
+                SecureStore.set(KEY, blocked);
+                return blocked;
+            }
+
+            recordDaily(day, r, direction) {
+                const d = this.readDaily();
+                if (d.last >= day) return;
+                d.streak = d.last === MarketPulseGame.yesterday(day) ? d.streak + 1 : 1;
+                d.best = Math.max(d.best, d.streak);
+                d.played += 1;
+                if (r.isWin) d.wins += 1;
+                d.last = day;
+                d.result = { win: !!r.isWin, pnl: Math.round(r.pnl * 100) / 100, dir: direction === 'DOWN' ? 'DOWN' : 'UP' };
+                SecureStore.set('marketPulseDailyChallenge', d);
+            }
+
+            // The streak only counts while it's unbroken: played today or yesterday
+            dailyStreak(d = this.readDaily()) {
+                const today = MarketPulseGame.today();
+                return d.last === today || d.last === MarketPulseGame.yesterday(today) ? d.streak : 0;
+            }
+
+            showDailyDone() {
+                const d = this.readDaily(), sc = this.currentScenario;
+                this.phase = 'DONE';
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => { document.getElementById(id).disabled = true; });
+                // Show how today's chart played out behind the card
+                const hist = sc.historyCandles, entryPrice = hist[hist.length - 1].close;
+                const res = d.result && d.last === sc.daily ? d.result : null;
+                this.chart.setData([...hist, ...this.generator.generateOutcome(sc)], sc.asset.decimals, {
+                    keyLevel: sc.keyLevel, keyLevelType: sc.pattern.keyLevelType,
+                    entryIndex: hist.length - 1, entryPrice, tradeDirection: res ? res.dir : undefined
+                });
+                const pnl = res ? Number(res.pnl) || 0 : 0;
+                const result = document.getElementById('dailyDoneResult');
+                result.textContent = !res ? 'You\u2019ve already played today\u2019s chart.'
+                    : (res.dir === 'UP' ? 'You went long' : 'You went short') + ' and ' + (pnl >= 0 ? 'made ' : 'lost ') + MarketPulseGame.money(Math.abs(pnl)) + '.';
+                result.className = 'text-sm font-semibold mt-2 ' + (!res ? 'text-slate-200' : res.win ? 'text-emerald-400' : 'text-rose-400');
+                document.getElementById('dailyDoneStreak').textContent = this.dailyStreak(d);
+                document.getElementById('dailyDoneBest').textContent = d.best;
+                document.getElementById('dailyDoneWins').textContent = d.wins + ' of ' + d.played;
+                document.getElementById('dailyDone').classList.remove('hidden');
+            }
+
+            hideDaily() {
+                document.getElementById('dailyDone').classList.add('hidden');
+                document.getElementById('chartDailyBadge').classList.add('hidden');
+                document.getElementById('chartDiffBadge').classList.remove('hidden');
+            }
+
+            leaveDaily() {
+                this.marketCategory = 'MIX';
+                document.getElementById('marketSelector').value = 'MIX';
+                this.hideDaily();
+                this.loadNewScenario();
             }
 
             // Free players who have used today's charts see the limit card until tomorrow or Pro
@@ -3399,6 +3547,8 @@
 
             executeTrade(direction) {
                 if (this.phase !== 'READY' || !this.currentScenario) return;
+                // Already played in another window: show the done card instead
+                if (this.currentScenario.daily && this.readDaily().last >= this.currentScenario.daily) return this.loadNewScenario();
                 this.phase = 'ANIMATING';
                 this.sound.playClick();
 
@@ -3414,10 +3564,12 @@
 
                 this.clearOpenChart();
                 const finalClose = futureCandles[futureCandles.length - 1].close;
-                this.beginTrade({
+                const trade = {
                     direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
-                    difficulty: this.difficulty, symbol: asset.symbol, patternName: pattern.name
-                }, finalClose);
+                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name
+                };
+                const pre = this.beginTrade(trade, finalClose);
+                if (this.currentScenario.daily) this.recordDaily(this.currentScenario.daily, MarketPulseGame.settle(pre, trade), direction);
 
                 const visibleCandles = [...historyCandles];
                 let step = 0;
@@ -3533,6 +3685,14 @@
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
                 this.chart.paint(); // the journal keeps a small picture of the finished chart
+                const dailyLine = document.getElementById('outcomeDaily');
+                const daily = !!this.currentScenario.daily;
+                dailyLine.classList.toggle('hidden', !daily);
+                if (daily) {
+                    const n = this.dailyStreak();
+                    dailyLine.textContent = '\ud83d\udcc5 Daily challenge done. Day streak: ' + n + '. A new chart comes tomorrow.';
+                }
+                document.getElementById('nextChartLabel').textContent = daily ? 'Back to practice' : 'Next Market Setup';
                 if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
 
                 overlay.classList.remove('hidden');
