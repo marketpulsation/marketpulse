@@ -450,6 +450,8 @@
                         </div>
                     </div>
 
+                    <p id="outcomeTargets" class="hidden text-xs font-semibold text-slate-200 bg-slate-900/90 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
+
                     <p id="outcomeDaily" class="hidden text-xs font-semibold text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
 
                     <p id="outcomeExplanation" class="text-xs text-slate-300 leading-relaxed mb-3">
@@ -2012,6 +2014,7 @@
                 this.tool = 'cursor';
                 this.drawings = [];
                 this.draft = null;
+                this.targetsFinal = false; // set once the trade on this chart is over
                 this._sig = '';
                 this.layout = null;
 
@@ -2188,7 +2191,9 @@
                     const L = this.layout;
                     if (!L || !this.candles.length) return null;
                     const r = this.canvas.getBoundingClientRect();
-                    const idx = Math.min(this.candles.length - 1, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5 + L.start)));
+                    // Drawings can reach into the empty space after the last candle, where the next candles will go
+                    const lastSlot = Math.max(this.totalSlots, this.candles.length) - 1;
+                    const idx = Math.min(lastSlot, Math.max(0, Math.round((e.clientX - r.left - L.padLeft) / L.slotWidth - 0.5 + L.start)));
                     const price = L.maxPrice - ((e.clientY - r.top - L.padTop) / L.priceHeight) * (L.maxPrice - L.minPrice);
                     return { idx, price };
                 };
@@ -2198,25 +2203,46 @@
                     if (!p) return;
                     e.preventDefault();
                     if (this.tool === 'hline') { this.draft = { type: 'hline', a: p }; this.render(); return; }
+                    if (this.tool === 'target') {
+                        // A target starts at the newest candle and is judged on the candles that come after it
+                        const last = this.candles.length - 1;
+                        this.draft = { type: 'target', a: { idx: last, price: p.price }, base: this.candles[last].close };
+                        try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                        this.render();
+                        return;
+                    }
                     this.draft = { type: this.tool, a: p, b: p };
                     try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                 });
                 this.canvas.addEventListener('pointermove', (e) => {
                     if (!this.draft) return;
                     const p = toData(e);
-                    if (p) { if (this.draft.type === 'hline') this.draft.a = p; else this.draft.b = p; this.render(); }
+                    if (!p) return;
+                    if (this.draft.type === 'hline') this.draft.a = p;
+                    else if (this.draft.type === 'target') this.draft.a = { ...this.draft.a, price: p.price };
+                    else this.draft.b = p;
+                    this.render();
                 });
                 const end = () => {
                     if (!this.draft) return;
                     const d = this.draft;
                     this.draft = null;
                     if (d.type === 'hline') this.drawings.push({ type: 'hline', a: d.a });
+                    else if (d.type === 'target') { if (d.a.price > 0 && d.base > 0) this.drawings.push(d); }
                     else if (d.a.idx !== d.b.idx || Math.abs(d.a.price - d.b.price) > Math.abs(d.a.price) * 0.0005) this.drawings.push(d);
                     this.render();
                 };
                 this.canvas.addEventListener('pointerup', end);
                 this.canvas.addEventListener('pointercancel', end);
             }
+
+            judgeTarget(d) {
+                const up = d.a.price >= d.base;
+                const hit = this.candles.slice(d.a.idx + 1).some(c => (up ? c.high >= d.a.price : c.low <= d.a.price));
+                return { price: d.a.price, pct: (d.a.price - d.base) / d.base * 100, hit, missed: !hit && this.targetsFinal && this.candles.length - 1 > d.a.idx };
+            }
+
+            targetResults() { return this.drawings.filter(d => d.type === 'target').map(d => this.judgeTarget(d)); }
 
             findFVGs() {
                 if (this.gaps) return this.gaps;
@@ -2242,6 +2268,7 @@
                 const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
                 if (sig !== this._sig) {
                     this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.targetsFinal = false;
                     this.hoverIndex = -1; // the old chart's candle details don't belong to this one
                     this.updateTooltip();
                     this.resetZoom(false);
@@ -2607,6 +2634,18 @@
                             ctx.beginPath(); ctx.moveTo(Math.min(ax, bx), y); ctx.lineTo(rightX, y); ctx.stroke();
                             tag(l + '  ' + this.formatPrice(p), Math.min(ax, bx) + 3, y - 3, col);
                         });
+                    } else if (d.type === 'target') {
+                        // Hit once any later candle trades through the price; missed once the trade is over
+                        const { hit, missed, pct } = this.judgeTarget(d);
+                        const col = hit ? '#34d399' : missed ? '#fb7185' : '#38bdf8';
+                        ctx.strokeStyle = col; ctx.setLineDash(hit ? [] : [5, 4]); ctx.globalAlpha = missed ? 0.75 : 1;
+                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(rightX, ay); ctx.stroke();
+                        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ax, ay, 3, 0, 6.3); ctx.fill();
+                        const txt = (hit ? 'Target hit ' : missed ? 'Missed ' : 'Target ') + this.formatPrice(d.a.price) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%)';
+                        ctx.font = 'bold 9px "JetBrains Mono", monospace';
+                        const tw = ctx.measureText(txt).width + 8, tx = Math.max(padLeft, rightX - tw - 2), ty = ay < padTop + 40 ? ay + 4 : ay - 16; // below the line near the top, clear of the EMA/SMA legend
+                        ctx.setLineDash([]); ctx.fillStyle = 'rgba(2,6,23,0.9)'; ctx.fillRect(tx, ty, tw, 13);
+                        tag(txt, tx + 4, ty + 9.5, col);
                     } else if (d.type === 'measure') {
                         const diff = d.b.price - d.a.price, up = diff >= 0, col = up ? '#34d399' : '#fb7185';
                         ctx.strokeStyle = col; ctx.setLineDash([4, 3]);
@@ -2851,6 +2890,7 @@
                     fvgbox: 'Drag a box over a gap to mark it.',
                     trend: 'Drag from point to point; the line extends right.',
                     hline: 'Click to place a price level.',
+                    target: 'Tap where you think price will go. After the trade it says hit or missed.',
                     fib: 'Drag from swing start to swing end.',
                     measure: 'Drag to measure price, % and bars.'
                 };
@@ -2872,7 +2912,7 @@
                 });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
-                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
+                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['target', 'Target'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
@@ -3643,6 +3683,7 @@
                 this.clearPendingTrade();
                 this.updateTicketUI();
                 this.renderTradeHistory();
+                this.chart.targetsFinal = true; // targets not reached by now are marked missed
                 this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl);
             }
 
@@ -3685,6 +3726,16 @@
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
                 this.chart.paint(); // the journal keeps a small picture of the finished chart
+                // Price targets drawn with the Target tool, judged now that the trade is over
+                const targetLine = document.getElementById('outcomeTargets');
+                const targets = this.chart.targetResults().filter(t => t.hit || t.missed);
+                targetLine.classList.toggle('hidden', !targets.length);
+                targetLine.replaceChildren(...targets.slice(0, 3).map((t, i) => {
+                    const sp = document.createElement('span');
+                    sp.className = t.hit ? 'text-emerald-400' : 'text-rose-400';
+                    sp.textContent = (i ? '  \u00b7  ' : '\ud83c\udfaf ') + (t.hit ? 'Target hit ' : 'Missed ') + this.chart.formatPrice(t.price) + ' (' + (t.pct >= 0 ? '+' : '') + t.pct.toFixed(2) + '%)';
+                    return sp;
+                }));
                 const dailyLine = document.getElementById('outcomeDaily');
                 const daily = !!this.currentScenario.daily;
                 dailyLine.classList.toggle('hidden', !daily);
