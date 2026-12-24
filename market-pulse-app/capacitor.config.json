@@ -7,8 +7,13 @@
     "contentInset": "never",
     "backgroundColor": "#090d16"
   },
+  "android": {
+    "backgroundColor": "#090d16",
+    "includePlugins": ["@capacitor/haptics", "@capacitor/splash-screen"]
+  },
   "plugins": {
     "SplashScreen": { "launchAutoHide": true, "backgroundColor": "#090d16" },
-    "StatusBar": { "style": "DARK", "backgroundColor": "#090d16" }
+    "StatusBar": { "style": "DARK", "backgroundColor": "#090d16" },
+    "SystemBars": { "style": "DARK", "insetsHandling": "native", "initialViewportFitValueHint": "cover" }
   }
 }

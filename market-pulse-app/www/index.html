@@ -3344,6 +3344,21 @@
             else if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
         })();
 
+        // Android's back button (MainActivity.java calls this). Closes the dialog on top and
+        // returns true, or returns false when there is nothing to close.
+        window.mpBack = () => {
+            const legal = document.getElementById('legalModal');
+            if (!legal.classList.contains('hidden')) {
+                legal.classList.add('hidden');
+                return true;
+            }
+            // The first-launch agreement has to be answered, so back leaves the app instead
+            if (!document.getElementById('mpDisclaimer').classList.contains('hidden')) return false;
+            const open = [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
+            if (open) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+            return open;
+        };
+
         // Terms of Use and Privacy Policy viewer. Any element with data-legal="terms" or
         // data-legal="privacy" opens it; the pages themselves live in www/legal/.
         (function () {
