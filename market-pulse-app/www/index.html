@@ -990,16 +990,108 @@
 
         const NOTE = { A4: 440, Bb3: 233.08, B5: 987.77, C5: 523.25, D6: 1174.66, E5: 659.25, Eb4: 311.13, G5: 783.99, G6: 1567.98 };
 
+        // Background music: a slow loop of soft chords with the odd quiet bell note on top,
+        // made on the fly so it adds no audio files. Notes are MIDI numbers.
+        const MUSIC = {
+            level: 0.035,       // well under the sound effects (their bus is 0.25 at full volume)
+            chordSeconds: 8,
+            chords: [[53, 57, 60, 64], [55, 59, 62, 69], [52, 55, 59, 62], [57, 60, 64, 67]], // Fmaj7, Gadd9, Em7, Am7
+            bells: [72, 74, 76, 79, 81]                                                        // C major pentatonic
+        };
+        const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
         class SoundEngine {
             constructor() {
                 this.enabled = true;
                 try { this.enabled = localStorage.getItem('marketPulseSound') !== 'off'; } catch (e) {}
                 this.ctx = null;
                 this.out = null;
-                // Let the audio hardware sleep while the app is in the background
+                this.music = null;
+                // Let the audio hardware sleep while the app is in the background, and pick the
+                // music back up when the player returns
                 document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'hidden' && this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+                    if (!this.ctx) return;
+                    if (document.visibilityState === 'hidden') {
+                        if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+                    } else if (this.music && this.enabled) {
+                        this.ctx.resume().catch(() => {});
+                    }
                 });
+            }
+
+            setEnabled(on) {
+                this.enabled = on;
+                if (!on) this.stopMusic();
+            }
+
+            startMusic() {
+                if (this.music || !this.enabled || !this.ctx) return;
+                const ctx = this.ctx;
+                const bus = ctx.createGain(), tone = ctx.createBiquadFilter();
+                tone.type = 'lowpass';
+                tone.frequency.value = 1400;
+                bus.gain.setValueAtTime(0.0001, ctx.currentTime);
+                bus.gain.linearRampToValueAtTime(MUSIC.level, ctx.currentTime + 4); // fades in
+                tone.connect(bus).connect(ctx.destination);
+                this.music = { bus, input: tone, next: ctx.currentTime + 0.1, chord: 0, timer: null };
+                this.musicTick();
+                this.music.timer = setInterval(() => this.musicTick(), 1000);
+            }
+
+            stopMusic() {
+                const m = this.music;
+                if (!m) return;
+                this.music = null;
+                clearInterval(m.timer);
+                const t = this.ctx.currentTime;
+                m.bus.gain.cancelScheduledValues(t);
+                m.bus.gain.setValueAtTime(m.bus.gain.value, t);
+                m.bus.gain.linearRampToValueAtTime(0, t + 0.4);
+                setTimeout(() => m.bus.disconnect(), 600);
+            }
+
+            // Schedules chords a few seconds ahead. The clock stops while the app is paused,
+            // so nothing piles up in the background.
+            musicTick(ahead = 4) {
+                const m = this.music, ctx = this.ctx;
+                if (!m) return;
+                if (m.next < ctx.currentTime) m.next = ctx.currentTime + 0.1;
+                while (m.next < ctx.currentTime + ahead) {
+                    this.musicChord(MUSIC.chords[m.chord], m.next, MUSIC.chordSeconds);
+                    m.chord = (m.chord + 1) % MUSIC.chords.length;
+                    m.next += MUSIC.chordSeconds;
+                }
+            }
+
+            musicChord(notes, start, length) {
+                const ctx = this.ctx, input = this.music.input, end = start + length;
+                // Pad: two slightly detuned sines per note, swelling in and fading under the next chord
+                const pad = ctx.createGain();
+                pad.gain.setValueAtTime(0.0001, start);
+                pad.gain.linearRampToValueAtTime(0.18, start + 2.5);
+                pad.gain.setValueAtTime(0.18, end - 1);
+                pad.gain.linearRampToValueAtTime(0.0001, end + 2);
+                pad.connect(input);
+                notes.forEach((m) => [-4, 4].forEach((cents) => {
+                    const osc = ctx.createOscillator();
+                    osc.frequency.value = midiHz(m);
+                    osc.detune.value = cents;
+                    osc.connect(pad);
+                    osc.start(start);
+                    osc.stop(end + 2.1);
+                }));
+                // Two soft bell notes somewhere in the chord
+                for (let i = 0; i < 2; i++) {
+                    const at = start + 1 + Math.random() * (length - 3);
+                    const osc = ctx.createOscillator(), env = ctx.createGain();
+                    osc.frequency.value = midiHz(MUSIC.bells[Math.floor(Math.random() * MUSIC.bells.length)]);
+                    env.gain.setValueAtTime(0.0001, at);
+                    env.gain.linearRampToValueAtTime(0.12, at + 0.02);
+                    env.gain.exponentialRampToValueAtTime(0.0001, at + 2.5);
+                    osc.connect(env).connect(input);
+                    osc.start(at);
+                    osc.stop(at + 2.6);
+                }
             }
 
             // notes: [[name, start (s), length (s)], ...]
@@ -1008,6 +1100,8 @@
                 if (!AC) return;
                 try {
                     if (!this.ctx) { // browsers only allow sound after the first tap
+                        // Mix with music from other apps and follow the iPhone's silent switch
+                        try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
                         this.ctx = new AC();
                         this.out = this.ctx.createGain();
                         this.out.gain.value = 0.25;
@@ -1022,6 +1116,7 @@
             }
 
             schedule(notes, volume) {
+                if (!this.music) this.startMusic();
                 const now = this.ctx.currentTime;
                 notes.forEach(([name, at, length]) => {
                     const start = now + at, end = start + length;
@@ -2771,7 +2866,7 @@
                 };
                 syncSoundIcon();
                 document.getElementById('btnSoundToggle').addEventListener('click', () => {
-                    this.sound.enabled = !this.sound.enabled;
+                    this.sound.setEnabled(!this.sound.enabled);
                     try { localStorage.setItem('marketPulseSound', this.sound.enabled ? 'on' : 'off'); } catch (e) {}
                     syncSoundIcon();
                     if (this.sound.enabled) this.sound.playClick();
