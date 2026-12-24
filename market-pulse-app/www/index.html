@@ -614,6 +614,19 @@
                 </div>
             </div>
 
+            <!-- Lifetime money: kept through account resets -->
+            <div id="achLifetime" class="px-6 py-3 border-b border-slate-800/80 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lifetime money earned</div>
+                    <div id="achLifetimeEarned" class="font-mono text-xl sm:text-2xl font-bold text-emerald-400">$0.00</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Net after losses</div>
+                    <div id="achLifetimeNet" class="font-mono text-sm sm:text-base font-bold text-slate-200">$0.00</div>
+                </div>
+                <p id="achLifetimeSince" class="w-full text-[11px] text-slate-500">Every winning trade adds up here, and resets don't clear it.</p>
+            </div>
+
             <!-- Scrollable Achievement Grid -->
             <div id="achievementsGrid" class="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
                 <!-- Populated dynamically by AchievementManager -->
@@ -1279,7 +1292,12 @@
                         explainsUsed: 0,
                         notesWritten: 0,
                         comebacks: 0,
-                        seeded: false
+                        seeded: false,
+                        // Lifetime money: profit from every win, and every loss, kept through resets
+                        lifetimeEarned: 0,
+                        lifetimeLost: 0,
+                        lifetimeSince: '',
+                        lifetimeSeeded: false
                     }
                 };
             }
@@ -1310,6 +1328,8 @@
 
             resetAll() {
                 const def = this.getDefaultState();
+                // Lifetime money isn't an achievement, so it stays
+                ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
                 this.save();
@@ -1328,6 +1348,16 @@
                 if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
                 if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
                 this.evaluate(true);
+            }
+
+            // Lifetime money starts with 1.1, from the gain or loss already on the account
+            seedLifetime(balance, start) {
+                if (this.stats.lifetimeSeeded) return;
+                this.stats.lifetimeSeeded = true;
+                this.stats.lifetimeSince = this.stats.lifetimeSince || new Date().toISOString().slice(0, 10);
+                const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
+                if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
+                this.save();
             }
 
             // Lessons are counted once each (by number), Explain once per chart, notes once per trade
@@ -1357,10 +1387,16 @@
                     difficulty,
                     usedHint,
                     market,
-                    live
+                    live,
+                    pnl
                 } = event;
 
                 this.stats.totalTrades += 1;
+                // A trade can't win or lose more than the whole account, so anything bigger is bad data
+                if (Number.isFinite(pnl) && Math.abs(pnl) < 1e9) {
+                    if (pnl > 0) this.stats.lifetimeEarned += pnl; else this.stats.lifetimeLost -= pnl;
+                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = new Date().toISOString().slice(0, 10);
+                }
                 if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
                 const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                 if (day > this.stats.lastDay) { this.stats.lastDay = day; this.stats.daysPlayed += 1; }
@@ -1466,6 +1502,16 @@
 
                 document.getElementById('modalAchievementProgress').textContent = `${unlockedCount} / ${total}`;
                 document.getElementById('achievementOverallBar').style.width = `${(unlockedCount / total) * 100}%`;
+
+                const usd = (v) => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const net = this.stats.lifetimeEarned - this.stats.lifetimeLost;
+                document.getElementById('achLifetimeEarned').textContent = usd(this.stats.lifetimeEarned);
+                const netEl = document.getElementById('achLifetimeNet');
+                netEl.textContent = (net < 0 ? '-' : '+') + usd(net);
+                netEl.className = 'font-mono text-sm sm:text-base font-bold ' + (net < 0 ? 'text-rose-400' : net > 0 ? 'text-emerald-300' : 'text-slate-200');
+                const since = /^\d{4}-\d{2}-\d{2}$/.test(this.stats.lifetimeSince)
+                    ? new Date(this.stats.lifetimeSince + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+                document.getElementById('achLifetimeSince').textContent = 'Every winning trade adds up here, and resets don\u2019t clear it.' + (since ? ' Counting since ' + since + '.' : '');
 
                 const fmt = (a, v) => (a.isCurrency ? '$' + Math.floor(v).toLocaleString('en-US') : Math.floor(v).toLocaleString('en-US'));
                 grid.innerHTML = this.families.map(f => {
@@ -2625,6 +2671,7 @@
 
                 this.restoreAccount();
                 this.achievements.seedFromAccount(this.wins, this.losses);
+                this.achievements.seedLifetime(this.balance, this.initialBalance);
                 this.settlePendingTrade();
                 this.firstLoad = true;
                 this.initUI();
@@ -3122,7 +3169,7 @@
                 });
                 this.applyAccountState(r.next);
                 const live = / \(live\)$/.test(String(t.symbol || ''));
-                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live });
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl });
                 this.saveAccount();
                 this.clearOpenChart();
             }
@@ -3336,7 +3383,8 @@
                     difficulty,
                     usedHint: this.hintUsedThisRound || this.chart.showHint,
                     market: AchievementManager.marketOf(asset.symbol, !!this.currentScenario.live),
-                    live: !!this.currentScenario.live
+                    live: !!this.currentScenario.live,
+                    pnl
                 });
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
