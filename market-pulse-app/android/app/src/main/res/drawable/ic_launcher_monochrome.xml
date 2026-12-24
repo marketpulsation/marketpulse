@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-colour logo for themed icons (Android 13 and up), sized to stay inside every launcher's icon mask -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.05965"
+        android:scaleY="0.05965"
+        android:translateX="20.240"
+        android:translateY="27.637">
+        <path android:pathData="M205,518.5V852.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M166,594h78a12,12 0,0 1,12 12v181a12,12 0,0 1,-12 12h-78a12,12 0,0 1,-12 -12v-181a12,12 0,0 1,12 -12z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M358,436.5V791.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M319,512h78a12,12 0,0 1,12 12v181a12,12 0,0 1,-12 12h-78a12,12 0,0 1,-12 -12v-181a12,12 0,0 1,12 -12z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M512,334.5V709.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M473,410h78a12,12 0,0 1,12 12v201a12,12 0,0 1,-12 12h-78a12,12 0,0 1,-12 -12v-201a12,12 0,0 1,12 -12z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M665,416.5V668.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M626,471h78a12,12 0,0 1,12 12v99a12,12 0,0 1,-12 12h-78a12,12 0,0 1,-12 -12v-99a12,12 0,0 1,12 -12z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M819,191.5V565.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="13" android:strokeLineCap="round" />
+        <path android:pathData="M780,267h78a12,12 0,0 1,12 12v200a12,12 0,0 1,-12 12h-78a12,12 0,0 1,-12 -12v-200a12,12 0,0 1,12 -12z" android:fillColor="#FFFFFFFF" />
+        <path android:pathData="M81,409L306.6,306.7L470.6,204.3L613.9,286.1L798.1,101.9L944,60.2" android:strokeColor="#FFFFFFFF" android:strokeWidth="32" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

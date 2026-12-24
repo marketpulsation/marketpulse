@@ -42,3 +42,28 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  # Builds the file to upload to Google Play. It never uploads anything by itself.
+  android-build:
+    name: Market Pulse Android (Google Play file)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 22
+      java: 21
+      android_signing:
+        # Must match the name you give the upload keystore in Codemagic
+        - MarketPulseUploadKey
+    scripts:
+      - name: Install dependencies and sync web app into Android project
+        working_directory: market-pulse-app
+        script: |
+          npm install
+          npm run sync:android
+      # The first file was built by hand as version code 1, so Codemagic counts from 101
+      - name: Build the signed app bundle
+        working_directory: market-pulse-app/android
+        script: |
+          ./gradlew bundleRelease -PversionCode=$((BUILD_NUMBER + 100))
+    artifacts:
+      - market-pulse-app/android/app/build/outputs/bundle/release/*.aab
