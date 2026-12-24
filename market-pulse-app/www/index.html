@@ -4,11 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Market Pulse — Interactive Trading Simulator</title>
-    <meta name="claude:search" content="A practice stock trading simulator where you buy and sell with virtual money and react to market moves. It has hints, achievements that save in your browser, and sound effects. Dark, dashboard-style look similar to a paper trading app. The chart marks fair value gaps automatically and has drawing tools: FVG box, trend line, price level, Fibonacci retracement and a measure ruler. A Trading Academy has chart-reading lessons, XP ranks plus a trade journal with notes, tags, chart snapshots and win-rate patterns. Beginners get a how-to-play guide and a plain-English explain-this-chart button. The chart speed is adjustable and a replay shows the recent candles forming one at a time. A live mode follows real crypto and stock prices with practice money.">
+    <meta name="description" content="Practice reading charts and placing trades with virtual money. Simulated charts, live crypto prices, short lessons and a trade journal.">
     <link rel="stylesheet" href="assets/tailwind.css">
     <link rel="stylesheet" href="assets/fonts.css">
-    <!-- Tone.js for subtle crisp trading UI sound effects -->
-    <script src="assets/Tone.js"></script>
 
     <style>
         /* Custom styles for trading terminal polish and animations */
@@ -118,6 +116,13 @@
         button, header, #chartBar, #chartWrapper, #tradeDock { -webkit-user-select: none; user-select: none; }
         @media (pointer: coarse) { input, textarea { font-size: 16px !important; } }
 
+        /* Larger screens (iPad, landscape phones): stay clear of the status bar, notch and home bar */
+        header { padding: var(--sat) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+        @media (min-width: 640px) {
+            main, #appFooter { padding-left: max(1.5rem, env(safe-area-inset-left, 0px)) !important; padding-right: max(1.5rem, env(safe-area-inset-right, 0px)) !important; }
+            #appFooter { padding-bottom: calc(1.5rem + var(--sab)); }
+        }
+
         /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
         :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
         #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
@@ -158,6 +163,27 @@
             #outcomeOverlay { position: fixed !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 35; border-radius: 16px 16px 0 0 !important; padding-bottom: calc(14px + var(--sab)) !important; max-height: 72vh; overflow-y: auto; }
             #toastContainer { top: calc(var(--sat) + 8px); bottom: auto !important; left: 0; right: 0 !important; margin: 0 auto; }
         }
+        /* Market Pulse Pro: small tag on Pro-only controls while they are locked */
+        html[data-pro="locked"] [data-pro]::after, .mp-pro-tag {
+            content: 'PRO'; display: inline-block; margin-left: 5px; padding: 1px 4px; border-radius: 4px;
+            font: 700 8.5px/1.3 'JetBrains Mono', monospace; letter-spacing: .04em; vertical-align: 1px;
+            color: #6ee7b7; background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .35);
+        }
+        #mpPaywall .mp-pw-card { padding-bottom: env(safe-area-inset-bottom, 0px); }
+        /* Gold logo for Pro subscribers */
+        .mp-gold { background-image: linear-gradient(135deg, #fff3c4 0%, #f7c948 28%, #c98a0b 55%, #f5c842 78%, #fff1b8 100%); box-shadow: 0 0 0 1px rgba(255, 236, 170, 0.75) inset, 0 0 14px rgba(250, 190, 40, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.5); }
+        html[data-pro-plan="on"] #mpLogo { background-image: linear-gradient(135deg, #fff3c4 0%, #f7c948 28%, #c98a0b 55%, #f5c842 78%, #fff1b8 100%); box-shadow: 0 0 0 1px rgba(255, 236, 170, 0.75) inset, 0 0 14px rgba(250, 190, 40, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.5); }
+        html[data-pro-plan="on"] #mpLogo svg { color: #3b2502; filter: drop-shadow(0 1px 0 rgba(255, 245, 200, 0.6)); }
+        /* iPad in portrait: every header button stays in view (the rank is shown inside the Academy) */
+        @media (min-width: 640px) and (max-width: 1023px) {
+            #hudBar { flex-wrap: wrap; justify-content: flex-start; overflow: visible; }
+            .mp-rank { display: none; }
+        }
+        /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
+        @media (max-width: 639px) {
+            .mp-rank, .mp-go { display: none; }
+            #mpProBtn { padding-left: 9px; padding-right: 9px; }
+        }
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
@@ -197,13 +223,13 @@
     </script>
 
     <!-- TOP NAVIGATION & PERFORMANCE HUD -->
-    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-30">
+    <header class="bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
             
             <!-- Brand, Market & Difficulty Selector -->
             <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <div class="flex items-center gap-2">
-                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+                    <div id="mpLogo" class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20">
                         <!-- Custom SVG Chart Pulse Icon -->
                         <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0v5m0-5h-5" />
@@ -251,7 +277,7 @@
 
                 <!-- Win Rate -->
                 <div class="bg-slate-950/80 border border-slate-800/90 rounded-lg px-2.5 py-1.5 min-w-[72px]">
-                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Win Rate</div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold whitespace-nowrap">Win Rate</div>
                     <div id="hudWinRate" class="font-mono text-sm sm:text-base font-bold text-slate-200">--%</div>
                 </div>
 
@@ -270,7 +296,7 @@
                         <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                         </svg>
-                        <span class="hidden md:inline">Achievements</span>
+                        <span class="hidden lg:inline">Achievements</span>
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
@@ -367,7 +393,7 @@
                 <canvas id="tradingCanvas" class="block w-full h-full cursor-crosshair"></canvas>
 
                 <!-- Floating Crosshair OHLC Tooltip -->
-                <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 backdrop-blur-sm border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
+                <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
                     <span>O: <strong id="ttOpen" class="text-white">--</strong></span>
                     <span>H: <strong id="ttHigh" class="text-white">--</strong></span>
                     <span>L: <strong id="ttLow" class="text-white">--</strong></span>
@@ -376,13 +402,13 @@
                 </div>
 
                 <!-- Moving Average Legend -->
-                <div id="maLegend" class="pointer-events-none absolute top-3 right-16 bg-slate-950/75 backdrop-blur-sm border border-slate-800/80 rounded-lg px-2.5 py-1 font-mono text-[11px] flex items-center gap-3">
+                <div id="maLegend" class="pointer-events-none absolute top-3 right-16 bg-slate-950/75 border border-slate-800/80 rounded-lg px-2.5 py-1 font-mono text-[11px] flex items-center gap-3">
                     <span class="flex items-center gap-1 text-amber-400"><span class="w-2 h-0.5 bg-amber-400 inline-block"></span>EMA 9</span>
                     <span class="flex items-center gap-1 text-sky-400"><span class="w-2 h-0.5 bg-sky-400 inline-block"></span>SMA 21</span>
                 </div>
 
                 <!-- Post-Round Outcome Overlay Card -->
-                <div id="outcomeOverlay" class="hidden absolute inset-x-3 bottom-3 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-slate-950/95 backdrop-blur-md border border-slate-700 rounded-xl p-4 shadow-2xl animate-outcome z-20">
+                <div id="outcomeOverlay" class="hidden absolute inset-x-3 bottom-3 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:w-96 bg-slate-950 border border-slate-700 rounded-xl p-4 shadow-2xl animate-outcome z-20">
                     <div class="flex items-center justify-between border-b border-slate-800 pb-2.5 mb-2.5">
                         <div class="flex items-center gap-2">
                             <span id="outcomeBadge" class="px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-400">WIN</span>
@@ -537,7 +563,7 @@
     </footer>
 
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -556,10 +582,10 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
-            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/95">
+            <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center">
                         <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -569,12 +595,12 @@
                     <div>
                         <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                             Trader Achievements
-                            <span id="modalAchievementProgress" class="font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 10</span>
+                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 100</span>
                         </h3>
                         <p class="text-xs text-slate-400">Master price action, risk discipline, and difficulty challenges</p>
                     </div>
                 </div>
-                <button id="btnCloseAchievements" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
+                <button id="btnCloseAchievements" aria-label="Close" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-400 hover:text-white transition cursor-pointer">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                     </svg>
@@ -586,6 +612,19 @@
                 <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                     <div id="achievementOverallBar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
                 </div>
+            </div>
+
+            <!-- Lifetime money: kept through account resets -->
+            <div id="achLifetime" class="px-6 py-3 border-b border-slate-800/80 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+                <div>
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lifetime money earned</div>
+                    <div id="achLifetimeEarned" class="font-mono text-xl sm:text-2xl font-bold text-emerald-400">$0.00</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Net after losses</div>
+                    <div id="achLifetimeNet" class="font-mono text-sm sm:text-base font-bold text-slate-200">$0.00</div>
+                </div>
+                <p id="achLifetimeSince" class="w-full text-[11px] text-slate-500">Every winning trade adds up here, and resets don't clear it.</p>
             </div>
 
             <!-- Scrollable Achievement Grid -->
@@ -602,7 +641,7 @@
     </div>
 
     <!-- LEGAL DOCUMENTS (Terms of Use, Privacy Policy). Pages live in www/legal/ -->
-    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" style="z-index: 70">
+    <div id="legalModal" role="dialog" aria-modal="true" aria-labelledby="legalTitle" class="hidden fixed inset-0 bg-slate-950/90 flex items-center justify-center p-4" style="z-index: 70">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-3">
                 <h3 id="legalTitle" class="sr-only">Legal</h3>
@@ -630,8 +669,8 @@
         /**
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
-         * 1. SoundEngine: Procedural audio feedback via Tone.js (no external audio files).
-         * 2. AchievementManager: Tracks 10 persistent achievements in localStorage with toast alerts.
+         * 1. SoundEngine: Short synthesized sounds via the Web Audio API (no audio files).
+         * 2. AchievementManager: Tracks 100 persistent achievements (16 families, in stages) in localStorage with toast alerts.
          * 3. ScenarioGenerator: Generates realistic multi-regime OHLCV candlestick histories + future outcomes
          *    tailored to Easy, Medium, and Hard difficulty profiles (including Hard-mode fakeouts/stop-hunts).
          * 4. ChartRenderer: High-DPI responsive HTML5 Canvas renderer supporting Candlesticks, Line chart,
@@ -640,7 +679,7 @@
          */
 
         // ==========================================
-        // 1. PROCEDURAL SOUND ENGINE (Tone.js)
+        // 1. SOUND ENGINE (Web Audio)
         // ==========================================
         // Native haptics (no-op in a normal browser)
         function haptic(kind) {
@@ -681,7 +720,7 @@
                     const c = document.getElementById('toastContainer');
                     if (!c) return;
                     const d = document.createElement('div');
-                    d.className = 'pointer-events-none bg-slate-950/95 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                    d.className = 'pointer-events-none bg-slate-950 border border-rose-500/50 text-rose-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                     d.textContent = 'Some saved progress was changed outside the app, so it was reset.';
                     c.appendChild(d);
                     setTimeout(() => d.remove(), 5000);
@@ -712,83 +751,433 @@
             };
         })();
 
+        // ==========================================
+        // MARKET PULSE PRO (auto-renewing subscription)
+        // ==========================================
+        // Purchases go through Apple and RevenueCat checks them on its own servers, so Pro
+        // can't be switched on by editing saved data. The signed copy kept on the device only
+        // keeps Pro working offline, and never past the expiry date Apple reported.
+        // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
+        // project, so the update heads-up knows when the App Store has something newer.
+        const APP_VERSION = '1.1';
+
+        const PRO_CONFIG = {
+            // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
+            // While this is empty there is no paywall and every feature stays unlocked.
+            revenueCatAppleKey: '',
+            entitlement: 'pro',
+            freeChartsPerDay: 35,
+            freeJournalEntries: 10,
+            freeLessons: 3,
+            // Founder pricing. While this is empty, the launch prices are shown as the founder price
+            // and everyone who subscribes is a founding member. When the prices go up, set it to the
+            // day they changed (for example '2027-03-01') in the same update, and choose "preserve
+            // prices for existing subscribers" in App Store Connect so founders keep theirs.
+            founderUntil: '',
+            // Players who had the app before Pro (1.0, builds up to lastFreeBuild) can get every Pro
+            // feature free for this many months, counted from the first time they open 1.1.
+            // 0 turns it off (logan, 2026-12-23: everyone starts on the same free plan).
+            earlyPlayerFreeMonths: 0,
+            lastFreeBuild: 19,
+            appStoreUrl: 'https://apps.apple.com/us/app/market-pulse-trading-practice/id6847442518'
+        };
+
+        const Pro = (() => {
+            const KEY = 'marketPulsePro', DAY_KEY = 'marketPulseDaily', DAY_MS = 86400000;
+            const enabled = !!PRO_CONFIG.revenueCatAppleKey;
+            const C = window.Capacitor;
+            const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
+            const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
+            const listeners = [];
+            const empty = () => ({ active: false, expires: 0, trial: false, willRenew: false, product: '', manageUrl: '', founder: false, since: 0 });
+            const founderEnd = Date.parse(PRO_CONFIG.founderUntil || '');
+            // Founder pricing is open until founderUntil (or for good while it is empty)
+            const founderOpen = () => !Number.isFinite(founderEnd) || Date.now() < founderEnd;
+            // A founding member first subscribed before founderUntil. The date comes from Apple
+            // through RevenueCat, so it can't be set by editing saved data.
+            const isFounderSince = (ms) => Number.isFinite(ms) && ms > 0 && (!Number.isFinite(founderEnd) || ms < founderEnd);
+
+            // Early players. On the first launch of this version, saved data from an older version
+            // means this player had the app before Pro. Apple's record of the first build they
+            // downloaded (from RevenueCat) also counts, so a reinstall doesn't lose it. The record
+            // is signed, and the clock can't be wound back to stretch the free time.
+            const EARLY_KEY = 'marketPulseEarly';
+            const addMonths = (ms, n) => { const d = new Date(ms); d.setMonth(d.getMonth() + n); return d.getTime(); };
+            let early = SecureStore.get(EARLY_KEY);
+            if (!early || typeof early.early !== 'boolean' || !Number.isFinite(early.seen)) {
+                // Only in the App Store app (the web copy never had 1.0), and only if nothing this
+                // version saves is there yet, so deleting the record later doesn't start it again
+                let legacy = false;
+                try {
+                    const has = (k) => localStorage.getItem(k) !== null;
+                    legacy = native && PRO_CONFIG.earlyPlayerFreeMonths > 0 && ![DAY_KEY, KEY].some(has)
+                        && ['marketPulseStoreV2', 'marketPulseAccount', 'marketPulseAcceptedTerms', 'marketPulseAcceptedDisclaimer', 'marketPulseSeenGuide', 'marketPulseSpeed', 'marketPulseSound'].some(has);
+                } catch (e) {}
+                const now = Date.now();
+                early = legacy ? { early: true, end: addMonths(now, PRO_CONFIG.earlyPlayerFreeMonths), seen: now } : { early: false, end: 0, seen: now };
+                SecureStore.set(EARLY_KEY, early);
+            } else if (Date.now() > early.seen) {
+                early.seen = Date.now();
+                SecureStore.set(EARLY_KEY, early);
+            }
+            const saveEarly = () => SecureStore.set(EARLY_KEY, early);
+            const earlyActive = () => early.early === true && Number.isFinite(early.end) && Math.max(Date.now(), early.seen) < early.end;
+            let wasEarly = earlyActive();
+            let status = empty();
+            let ready = null, refreshing = null;
+
+            // Offline copy, for the moment before RevenueCat answers (it also answers offline, from
+            // its own cache). Only in the app, only until its own expiry, never more than a year
+            // after the last check, and dropped if the clock was wound back.
+            const cached = native ? SecureStore.get(KEY) : null;
+            if (cached && cached.active === true && Number.isFinite(cached.expires) && Number.isFinite(cached.checked)
+                && cached.expires > Date.now() && cached.expires <= cached.checked + 367 * DAY_MS
+                && Date.now() > cached.checked - DAY_MS) {
+                const since = Number.isFinite(cached.since) ? cached.since : 0;
+                status = { active: true, expires: cached.expires, trial: cached.trial === true, willRenew: cached.willRenew === true, product: String(cached.product || ''), manageUrl: '', founder: isFounderSince(since), since };
+            }
+
+            const emit = () => listeners.slice().forEach(fn => { try { fn(); } catch (e) {} });
+            const apply = (info) => {
+                if (!info || typeof info !== 'object') return status.active;
+                const firstBuild = parseInt(info.originalApplicationVersion, 10);
+                if (!early.early && PRO_CONFIG.earlyPlayerFreeMonths > 0 && Number.isFinite(firstBuild) && firstBuild > 0 && firstBuild <= PRO_CONFIG.lastFreeBuild) {
+                    early = { early: true, end: addMonths(Date.now(), PRO_CONFIG.earlyPlayerFreeMonths), seen: Math.max(Date.now(), early.seen) };
+                    saveEarly();
+                    wasEarly = true;
+                }
+                const all = info.entitlements && info.entitlements.active;
+                const ent = all ? all[PRO_CONFIG.entitlement] : null;
+                const active = !!ent && ent.isActive !== false;
+                const exp = active && ent.expirationDate ? Date.parse(ent.expirationDate) : NaN;
+                const first = active && ent.originalPurchaseDate ? Date.parse(ent.originalPurchaseDate) : NaN;
+                const since = Number.isFinite(first) ? first : 0;
+                status = active ? {
+                    active: true,
+                    // No expiry means a non-expiring purchase; check again within a month anyway
+                    expires: Number.isFinite(exp) ? exp : Date.now() + 30 * DAY_MS,
+                    trial: ent.periodType === 'TRIAL',
+                    willRenew: ent.willRenew === true,
+                    product: String(ent.productIdentifier || ''),
+                    manageUrl: typeof info.managementURL === 'string' ? info.managementURL : '',
+                    founder: isFounderSince(since),
+                    since
+                } : empty();
+                if (active) SecureStore.set(KEY, { active: true, expires: status.expires, trial: status.trial, willRenew: status.willRenew, product: status.product, since, checked: Date.now() });
+                else SecureStore.remove(KEY);
+                emit();
+                return active;
+            };
+
+            const init = () => {
+                if (ready) return ready;
+                const P = plugin();
+                if (!enabled || !P) return (ready = Promise.resolve(false));
+                ready = (async () => {
+                    try { await P.configure({ apiKey: PRO_CONFIG.revenueCatAppleKey }); }
+                    catch (e) { return false; }
+                    try { await P.addCustomerInfoUpdateListener((info) => apply(info)); } catch (e) {}
+                    try { const r = await P.getCustomerInfo(); apply(r && r.customerInfo); } catch (e) {} // offline: keep the signed copy
+                    return true;
+                })();
+                return ready;
+            };
+            const refresh = () => {
+                if (refreshing) return refreshing;
+                refreshing = (async () => {
+                    try { if (await init()) { const r = await plugin().getCustomerInfo(); apply(r && r.customerInfo); } } catch (e) {}
+                    refreshing = null;
+                })();
+                return refreshing;
+            };
+
+            // A paid (or trial) subscription from the App Store
+            const subscribed = () => {
+                if (!enabled) return false;
+                if (status.active && status.expires <= Date.now()) {
+                    // Past the date Apple gave: lock until RevenueCat confirms a renewal
+                    status = empty();
+                    SecureStore.remove(KEY);
+                    refresh();
+                    setTimeout(emit, 0);
+                }
+                return status.active;
+            };
+            const isPro = () => {
+                if (!enabled) return true;
+                if (subscribed()) return true;
+                const on = earlyActive();
+                if (wasEarly && !on) { wasEarly = false; setTimeout(emit, 0); } // free time just ended
+                return on;
+            };
+            if (enabled && wasEarly) setInterval(isPro, 60000);
+
+            const cancelled = (e) => !!e && (e.userCancelled === true || (e.data && e.data.userCancelled === true) || String(e.code) === '1');
+            const offerings = async () => {
+                if (!(await init())) return null;
+                try {
+                    const o = await plugin().getOfferings();
+                    const cur = o && o.current;
+                    if (!cur) return null;
+                    const list = Array.isArray(cur.availablePackages) ? cur.availablePackages : [];
+                    const annual = cur.annual || list.find(p => p.packageType === 'ANNUAL') || null;
+                    const monthly = cur.monthly || list.find(p => p.packageType === 'MONTHLY') || null;
+                    return annual || monthly ? { annual, monthly } : null;
+                } catch (e) { return null; }
+            };
+            // Resolves true when Pro is active, null if the buyer backed out; throws on a real error
+            const buy = async (pkg) => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                try {
+                    const r = await plugin().purchasePackage({ aPackage: pkg });
+                    return apply(r && r.customerInfo);
+                } catch (e) {
+                    if (cancelled(e)) return null;
+                    throw e;
+                }
+            };
+            // Apple gives the free trial to new subscribers only. Unknown counts as eligible,
+            // which is what Apple shows too; only a clear "not eligible" hides the trial.
+            const trialEligible = async (ids) => {
+                const out = {};
+                ids.forEach(id => { out[id] = true; });
+                try {
+                    if (!(await init())) return out;
+                    const r = await plugin().checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: ids });
+                    ids.forEach(id => { if (r && r[id] && r[id].status === 1) out[id] = false; });
+                } catch (e) {}
+                return out;
+            };
+            const restore = async () => {
+                if (!(await init())) throw new Error('The App Store is not available right now.');
+                const r = await plugin().restorePurchases();
+                return apply(r && r.customerInfo);
+            };
+
+            // Free daily chart allowance. A day only moves forward: winding the clock back keeps
+            // the later day's count, and an edited or damaged counter counts as a used-up day.
+            const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+            const readDaily = () => {
+                let raw = null;
+                try { raw = localStorage.getItem(DAY_KEY); } catch (e) {}
+                const v = SecureStore.get(DAY_KEY), t = today();
+                if (!v || typeof v.day !== 'string' || !Number.isInteger(v.n) || v.n < 0) {
+                    const d = { day: t, n: raw !== null ? PRO_CONFIG.freeChartsPerDay : 0 };
+                    if (raw !== null) SecureStore.set(DAY_KEY, d);
+                    return d;
+                }
+                return t > v.day ? { day: t, n: 0 } : { day: v.day, n: v.n };
+            };
+            const chartsLeft = () => (isPro() ? Infinity : Math.max(0, PRO_CONFIG.freeChartsPerDay - readDaily().n));
+            const useChart = () => {
+                if (isPro()) return true;
+                const d = readDaily();
+                if (d.n >= PRO_CONFIG.freeChartsPerDay) return false;
+                d.n += 1;
+                SecureStore.set(DAY_KEY, d);
+                setTimeout(emit, 0);
+                return true;
+            };
+
+            let paywall = null;
+            const api = {
+                enabled, native, config: PRO_CONFIG,
+                isPro, init, refresh, offerings, trialEligible, buy, restore, chartsLeft, useChart, founderOpen,
+                isFounder: () => subscribed() && status.founder,
+                subscribed,
+                earlyUntil: () => (earlyActive() ? early.end : 0),
+                // Which early-player notices were shown, so each appears once
+                earlyNoticeSeen: (k) => !!early[k],
+                markEarlyNotice: (k) => { early[k] = true; saveEarly(); },
+                status: () => Object.assign({}, status),
+                canBuy: () => enabled && !!plugin(),
+                onChange(fn) { listeners.push(fn); },
+                // The paywall registers itself once it is built
+                setPaywall(fn) { if (!paywall) paywall = fn; },
+                openPaywall(feature) { if (paywall) paywall(feature); },
+                // True if Pro is active; otherwise opens the paywall for that feature
+                require(feature) {
+                    if (isPro()) return true;
+                    api.openPaywall(feature);
+                    return false;
+                }
+            };
+            return Object.freeze(api);
+        })();
+
+        const NOTE = { A4: 440, Bb3: 233.08, B5: 987.77, C5: 523.25, D6: 1174.66, E5: 659.25, Eb4: 311.13, G5: 783.99, G6: 1567.98 };
+
+        // Background music: a slow loop of soft chords with the odd quiet bell note on top,
+        // made on the fly so it adds no audio files. Notes are MIDI numbers.
+        const MUSIC = {
+            level: 0.035,       // well under the sound effects (their bus is 0.25 at full volume)
+            chordSeconds: 8,
+            chords: [[53, 57, 60, 64], [55, 59, 62, 69], [52, 55, 59, 62], [57, 60, 64, 67]], // Fmaj7, Gadd9, Em7, Am7
+            bells: [72, 74, 76, 79, 81]                                                        // C major pentatonic
+        };
+        const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
         class SoundEngine {
             constructor() {
                 this.enabled = true;
                 try { this.enabled = localStorage.getItem('marketPulseSound') !== 'off'; } catch (e) {}
-                this.initialized = false;
-                this.synth = null;
+                this.ctx = null;
+                this.out = null;
+                this.music = null;
+                // Let the audio hardware sleep while the app is in the background, and pick the
+                // music back up when the player returns
+                document.addEventListener('visibilitychange', () => {
+                    if (!this.ctx) return;
+                    if (document.visibilityState === 'hidden') {
+                        if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+                    } else if (this.music && this.enabled) {
+                        this.ctx.resume().catch(() => {});
+                    }
+                });
             }
 
-            async init() {
-                if (this.initialized || !window.Tone) return;
-                try {
-                    await Tone.start();
-                    this.synth = new Tone.PolySynth(Tone.Synth, {
-                        oscillator: { type: 'triangle' },
-                        envelope: { attack: 0.01, decay: 0.12, sustain: 0.05, release: 0.2 }
-                    }).toDestination();
-                    this.synth.volume.value = -12;
-                    this.initialized = true;
-                } catch (e) {
-                    console.warn('Audio init deferred:', e);
+            setEnabled(on) {
+                this.enabled = on;
+                if (!on) this.stopMusic();
+            }
+
+            startMusic() {
+                if (this.music || !this.enabled || !this.ctx) return;
+                const ctx = this.ctx;
+                const bus = ctx.createGain(), tone = ctx.createBiquadFilter();
+                tone.type = 'lowpass';
+                tone.frequency.value = 1400;
+                bus.gain.setValueAtTime(0.0001, ctx.currentTime);
+                bus.gain.linearRampToValueAtTime(MUSIC.level, ctx.currentTime + 4); // fades in
+                tone.connect(bus).connect(ctx.destination);
+                this.music = { bus, input: tone, next: ctx.currentTime + 0.1, chord: 0, timer: null };
+                this.musicTick();
+                this.music.timer = setInterval(() => this.musicTick(), 1000);
+            }
+
+            stopMusic() {
+                const m = this.music;
+                if (!m) return;
+                this.music = null;
+                clearInterval(m.timer);
+                const t = this.ctx.currentTime;
+                m.bus.gain.cancelScheduledValues(t);
+                m.bus.gain.setValueAtTime(m.bus.gain.value, t);
+                m.bus.gain.linearRampToValueAtTime(0, t + 0.4);
+                setTimeout(() => m.bus.disconnect(), 600);
+            }
+
+            // Schedules chords a few seconds ahead. The clock stops while the app is paused,
+            // so nothing piles up in the background.
+            musicTick(ahead = 4) {
+                const m = this.music, ctx = this.ctx;
+                if (!m) return;
+                if (m.next < ctx.currentTime) m.next = ctx.currentTime + 0.1;
+                while (m.next < ctx.currentTime + ahead) {
+                    this.musicChord(MUSIC.chords[m.chord], m.next, MUSIC.chordSeconds);
+                    m.chord = (m.chord + 1) % MUSIC.chords.length;
+                    m.next += MUSIC.chordSeconds;
                 }
             }
 
-            playClick() {
-                if (!this.enabled) return; // muting turns off sound and vibration
-                haptic('click');
-                this.init().then(() => {
-                    if (this.synth) this.synth.triggerAttackRelease('C5', '32n');
+            musicChord(notes, start, length) {
+                const ctx = this.ctx, input = this.music.input, end = start + length;
+                // Pad: two slightly detuned sines per note, swelling in and fading under the next chord
+                const pad = ctx.createGain();
+                pad.gain.setValueAtTime(0.0001, start);
+                pad.gain.linearRampToValueAtTime(0.18, start + 2.5);
+                pad.gain.setValueAtTime(0.18, end - 1);
+                pad.gain.linearRampToValueAtTime(0.0001, end + 2);
+                pad.connect(input);
+                notes.forEach((m) => [-4, 4].forEach((cents) => {
+                    const osc = ctx.createOscillator();
+                    osc.frequency.value = midiHz(m);
+                    osc.detune.value = cents;
+                    osc.connect(pad);
+                    osc.start(start);
+                    osc.stop(end + 2.1);
+                }));
+                // Two soft bell notes somewhere in the chord
+                for (let i = 0; i < 2; i++) {
+                    const at = start + 1 + Math.random() * (length - 3);
+                    const osc = ctx.createOscillator(), env = ctx.createGain();
+                    osc.frequency.value = midiHz(MUSIC.bells[Math.floor(Math.random() * MUSIC.bells.length)]);
+                    env.gain.setValueAtTime(0.0001, at);
+                    env.gain.linearRampToValueAtTime(0.12, at + 0.02);
+                    env.gain.exponentialRampToValueAtTime(0.0001, at + 2.5);
+                    osc.connect(env).connect(input);
+                    osc.start(at);
+                    osc.stop(at + 2.6);
+                }
+            }
+
+            // notes: [[name, start (s), length (s)], ...]
+            play(notes, volume = 1) {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (!AC) return;
+                try {
+                    if (!this.ctx) { // browsers only allow sound after the first tap
+                        // Mix with music from other apps and follow the iPhone's silent switch
+                        try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
+                        this.ctx = new AC();
+                        this.out = this.ctx.createGain();
+                        this.out.gain.value = 0.25;
+                        this.out.connect(this.ctx.destination);
+                    }
+                    if (this.ctx.state === 'running') return this.schedule(notes, volume);
+                    // iOS pauses audio after a call or a trip to the home screen. Wake it up, but
+                    // drop the sound if that takes long, so old sounds never play in a burst.
+                    const asked = performance.now();
+                    this.ctx.resume().then(() => { if (performance.now() - asked < 300) this.schedule(notes, volume); }).catch(() => {});
+                } catch (e) {}
+            }
+
+            schedule(notes, volume) {
+                if (!this.music) this.startMusic();
+                const now = this.ctx.currentTime;
+                notes.forEach(([name, at, length]) => {
+                    const start = now + at, end = start + length;
+                    const osc = this.ctx.createOscillator(), env = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.value = NOTE[name];
+                    env.gain.setValueAtTime(0.0001, start);
+                    env.gain.linearRampToValueAtTime(volume, start + 0.01);
+                    env.gain.exponentialRampToValueAtTime(volume * 0.05, start + 0.13);
+                    env.gain.setTargetAtTime(0, Math.max(end, start + 0.13), 0.04);
+                    osc.connect(env).connect(this.out);
+                    osc.start(start);
+                    osc.stop(Math.max(end, start + 0.13) + 0.2);
                 });
+            }
+
+            // Muting turns off sound and vibration
+            playClick() {
+                if (!this.enabled) return;
+                haptic('click');
+                this.play([['C5', 0, 0.06]]);
             }
 
             playTick(isUp) {
                 if (!this.enabled) return;
-                this.init().then(() => {
-                    if (this.synth) {
-                        this.synth.triggerAttackRelease(isUp ? 'E5' : 'A4', '64n', undefined, 0.35);
-                    }
-                });
+                this.play([[isUp ? 'E5' : 'A4', 0, 0.03]], 0.35);
             }
 
             playWin() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('win');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('C5', '16n', now);
-                        this.synth.triggerAttackRelease('E5', '16n', now + 0.07);
-                        this.synth.triggerAttackRelease('G5', '8n', now + 0.14);
-                    }
-                });
+                this.play([['C5', 0, 0.12], ['E5', 0.07, 0.12], ['G5', 0.14, 0.25]]);
             }
 
             playLoss() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('loss');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('Eb4', '16n', now);
-                        this.synth.triggerAttackRelease('Bb3', '8n', now + 0.09);
-                    }
-                });
+                this.play([['Eb4', 0, 0.12], ['Bb3', 0.09, 0.25]]);
             }
 
             playAchievement() {
-                if (!this.enabled) return; // muting turns off sound and vibration
+                if (!this.enabled) return;
                 haptic('win');
-                this.init().then(() => {
-                    if (this.synth) {
-                        const now = Tone.now();
-                        this.synth.triggerAttackRelease('G5', '16n', now);
-                        this.synth.triggerAttackRelease('B5', '16n', now + 0.07);
-                        this.synth.triggerAttackRelease('D6', '16n', now + 0.14);
-                        this.synth.triggerAttackRelease('G6', '8n', now + 0.21);
-                    }
-                });
+                this.play([['G5', 0, 0.12], ['B5', 0.07, 0.12], ['D6', 0.14, 0.12], ['G6', 0.21, 0.25]]);
             }
         }
 
@@ -800,89 +1189,80 @@
                 this.sound = soundEngine;
                 this.storageKey = 'market_pulse_achievements_v1';
 
-                this.definitions = [
-                    {
-                        id: 'first_execution',
-                        title: 'First Execution',
-                        desc: 'Complete your very first trade in the simulator.',
-                        icon: '🎯',
-                        target: 1,
-                        getProgress: (s) => s.totalTrades
-                    },
-                    {
-                        id: 'hot_streak',
-                        title: 'Hot Streak',
-                        desc: 'Win 3 consecutive trades in a row.',
-                        icon: '🔥',
-                        target: 3,
-                        getProgress: (s) => s.bestStreak
-                    },
-                    {
-                        id: 'market_wizard',
-                        title: 'Market Wizard',
-                        desc: 'Achieve an extraordinary streak of 5 wins in a row.',
-                        icon: '🧙‍♂️',
-                        target: 5,
-                        getProgress: (s) => s.bestStreak
-                    },
-                    {
-                        id: 'disciplined_trader',
-                        title: 'Disciplined Trader',
-                        desc: 'Use "Skip Setup" 3 times to pass on marginal trades.',
-                        icon: '🛡️',
-                        target: 3,
-                        getProgress: (s) => s.skipsCount
-                    },
-                    {
-                        id: 'risk_manager',
-                        title: 'Risk Manager',
-                        desc: 'Win 3 trades while risking 25% or less per trade.',
-                        icon: '⚖️',
-                        target: 3,
-                        getProgress: (s) => s.conservativeWins
-                    },
-                    {
-                        id: 'high_roller',
-                        title: 'High Roller',
-                        desc: 'Win a trade using 5x leverage with 50%+ allocation.',
-                        icon: '💎',
-                        target: 1,
-                        getProgress: (s) => s.highRollerWins
-                    },
-                    {
-                        id: 'portfolio_doubler',
-                        title: 'Portfolio Doubler',
-                        desc: 'Grow your virtual equity from $10,000 to $20,000+.',
-                        icon: '🚀',
-                        target: 20000,
-                        isCurrency: true,
-                        getProgress: (s) => Math.floor(s.peakBalance)
-                    },
-                    {
-                        id: 'hard_survivor',
-                        title: 'Hard Mode Survivor',
-                        desc: 'Win 3 trades on Hard difficulty without hints.',
-                        icon: '⚔️',
-                        target: 3,
-                        getProgress: (s) => s.hardWins
-                    },
-                    {
-                        id: 'chart_technician',
-                        title: 'Chart Technician',
-                        desc: 'Win 5 trades purely reading price action (no Pattern Hints).',
-                        icon: '📊',
-                        target: 5,
-                        getProgress: (s) => s.noHintWins
-                    },
-                    {
-                        id: 'comeback_kid',
-                        title: 'Comeback Kid',
-                        desc: 'Recover back above $10,000 after dropping below $7,500.',
-                        icon: '🦅',
-                        target: 1,
-                        getProgress: (s) => s.comebackAchieved ? 1 : 0
-                    }
+                // 100 achievements in 16 families. Each family unlocks in stages. The ten from 1.0
+                // keep their ids (marked "keep"), so nobody loses one they already earned.
+                const n = (v) => v.toLocaleString('en-US');
+                const money = (v) => '$' + (v >= 1e6 ? v / 1e6 + 'M' : v >= 1000 ? (v / 1000) + 'K' : v);
+                this.families = [
+                    { key: 'charts', name: 'Practice Charts', icon: '📈', get: (s) => s.totalTrades,
+                        stages: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], title: (v) => n(v) + ' Charts', desc: (v) => 'Complete ' + n(v) + ' practice charts.' },
+                    { key: 'firsts', name: 'Firsts', icon: '🎯', custom: [
+                        { id: 'first_execution', title: 'First Execution', desc: 'Complete your very first trade in the simulator.', target: 1, get: (s) => s.totalTrades },
+                        { id: 'first_win', title: 'First Win', desc: 'Win your first practice trade.', target: 1, get: (s) => s.totalWins },
+                        { id: 'first_loss', title: 'Lesson Learned', desc: 'Take your first loss. Every trader does.', target: 1, get: (s) => s.totalLosses }
+                    ] },
+                    { key: 'wins', name: 'Total Wins', icon: '🏆', get: (s) => s.totalWins,
+                        stages: [5, 10, 25, 50, 75, 100, 150, 200, 300, 500], title: (v) => n(v) + ' Wins', desc: (v) => 'Win ' + n(v) + ' practice trades.' },
+                    { key: 'streak', name: 'Win Streaks', icon: '🔥', get: (s) => s.bestStreak,
+                        stages: [3, 4, 5, 6, 7, 8, 10, 12, 15, 20], keep: { 3: ['hot_streak', 'Hot Streak'], 5: ['market_wizard', 'Market Wizard'] },
+                        title: (v) => v + ' in a Row', desc: (v) => 'Win ' + v + ' trades in a row.' },
+                    { key: 'peak', name: 'Peak Equity', icon: '🚀', get: (s) => Math.floor(s.peakBalance), currency: true,
+                        stages: [12500, 15000, 20000, 30000, 50000, 75000, 100000, 250000, 500000, 1000000], keep: { 20000: ['portfolio_doubler', 'Portfolio Doubler'] },
+                        title: (v) => money(v) + ' Account', desc: (v) => 'Grow your practice account to ' + money(v) + ' or more.' },
+                    { key: 'days', name: 'Days Played', icon: '📅', get: (s) => s.daysPlayed,
+                        stages: [2, 3, 5, 7, 14, 21, 30, 45, 60, 100], title: (v) => v + ' Days', desc: (v) => 'Trade on ' + v + ' different days.' },
+                    { key: 'markets', name: 'Every Market', icon: '🌍', custom: [].concat(
+                        ...[['stocks', 'Stocks', 'stock'], ['crypto', 'Crypto', 'crypto'], ['forex', 'Forex', 'forex']].map(([k, label, word]) => [5, 25, 50].map(v => ({
+                            id: 'market_' + k + '_' + v, title: label + ' ' + v, desc: 'Win ' + v + ' ' + word + ' trades.', target: v, get: (s) => s['wins_' + k]
+                        })))) },
+                    { key: 'live', name: 'Live Crypto', icon: '⚡', pro: true, get: (s) => s.liveWins,
+                        stages: [1, 10, 25], title: (v) => v === 1 ? 'First Live Win' : 'Live Wins ' + v, desc: (v) => v === 1 ? 'Win a trade on live crypto prices.' : 'Win ' + v + ' trades on live crypto prices.' },
+                    { key: 'skips', name: 'Discipline', icon: '🛡️', get: (s) => s.skipsCount,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['disciplined_trader', 'Disciplined Trader'] },
+                        title: (v) => 'Patience ' + v, desc: (v) => 'Use "Skip Setup" ' + v + ' times to pass on unclear charts.' },
+                    { key: 'risk', name: 'Risk Manager', icon: '⚖️', get: (s) => s.conservativeWins,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['risk_manager', 'Risk Manager'] },
+                        title: (v) => 'Small Size ' + v, desc: (v) => 'Win ' + v + ' trades while risking 25% or less.' },
+                    { key: 'nohint', name: 'Chart Reader', icon: '📊', get: (s) => s.noHintWins,
+                        stages: [5, 15, 30, 60, 100], keep: { 5: ['chart_technician', 'Chart Technician'] },
+                        title: (v) => 'No Hints ' + v, desc: (v) => 'Win ' + v + ' trades without the Pattern Hint.' },
+                    { key: 'hard', name: 'Hard Mode', icon: '⚔️', pro: true, get: (s) => s.hardWins,
+                        stages: [3, 10, 25, 50, 100], keep: { 3: ['hard_survivor', 'Hard Mode Survivor'] },
+                        title: (v) => 'Hard Mode ' + v, desc: (v) => 'Win ' + v + ' trades on Hard.' },
+                    { key: 'leverage', name: 'Leverage', icon: '💎', custom: [
+                        { id: 'lev2_5', title: 'Double Up 5', desc: 'Win 5 trades with 2x leverage.', target: 5, get: (s) => s.lev2Wins },
+                        { id: 'lev2_25', title: 'Double Up 25', desc: 'Win 25 trades with 2x leverage.', target: 25, get: (s) => s.lev2Wins },
+                        { id: 'high_roller', title: 'High Roller', desc: 'Win a trade using 5x leverage with 50%+ allocation.', target: 1, get: (s) => s.highRollerWins, pro: true },
+                        { id: 'high_roller_5', title: 'High Roller 5', desc: 'Win 5 trades using 5x leverage with 50%+ allocation.', target: 5, get: (s) => s.highRollerWins, pro: true },
+                        { id: 'high_roller_25', title: 'High Roller 25', desc: 'Win 25 trades using 5x leverage with 50%+ allocation.', target: 25, get: (s) => s.highRollerWins, pro: true }
+                    ] },
+                    { key: 'learn', name: 'Learning', icon: '🎓', custom: [
+                        { id: 'lesson_1', title: 'Student', desc: 'Read a Trading Academy lesson.', target: 1, get: (s) => s.lessonsRead },
+                        { id: 'lesson_3', title: 'Bookworm', desc: 'Read 3 Trading Academy lessons.', target: 3, get: (s) => s.lessonsRead },
+                        { id: 'lesson_all', title: 'Graduate', desc: 'Read every Trading Academy lesson.', target: 9, get: (s) => s.lessonsRead, pro: true },
+                        { id: 'explain_1', title: 'Curious', desc: 'Use "Explain this chart".', target: 1, get: (s) => s.explainsUsed },
+                        { id: 'explain_10', title: 'Analyst', desc: 'Use "Explain this chart" on 10 charts.', target: 10, get: (s) => s.explainsUsed },
+                        { id: 'explain_50', title: 'Researcher', desc: 'Use "Explain this chart" on 50 charts.', target: 50, get: (s) => s.explainsUsed }
+                    ] },
+                    { key: 'comeback', name: 'Comebacks', icon: '🦅', get: (s) => Math.max(s.comebacks, s.comebackAchieved ? 1 : 0),
+                        stages: [1, 3], keep: { 1: ['comeback_kid', 'Comeback Kid'] },
+                        title: (v) => 'Comeback ' + v, desc: (v) => 'Climb back above $10K after dropping below $7.5K' + (v > 1 ? ', ' + v + ' times.' : '.') },
+                    { key: 'journal', name: 'Journal', icon: '📝', custom: [
+                        { id: 'note_1', title: 'Note Taker', desc: 'Write a note on a trade in your journal.', target: 1, get: (s) => s.notesWritten },
+                        { id: 'note_10', title: 'Trade Reviewer', desc: 'Write notes on 10 trades.', target: 10, get: (s) => s.notesWritten }
+                    ] }
                 ];
+                // One flat list, in family order
+                this.definitions = [];
+                this.families.forEach(f => {
+                    f.items = f.custom
+                        ? f.custom.map(c => ({ ...c, pro: c.pro || f.pro }))
+                        : f.stages.map(v => {
+                            const k = f.keep && f.keep[v];
+                            return { id: k ? k[0] : f.key + '_' + v, title: k ? k[1] : f.title(v), desc: f.desc(v), target: v, get: f.get, pro: f.pro, isCurrency: f.currency };
+                        });
+                    f.items.forEach(it => { it.icon = f.icon; it.getProgress = (s) => Number(it.get(s)) || 0; this.definitions.push(it); });
+                });
 
                 this.load();
             }
@@ -900,7 +1280,28 @@
                         hardWins: 0,
                         noHintWins: 0,
                         dippedBelow7500: false,
-                        comebackAchieved: false
+                        comebackAchieved: false,
+                        // Added in 1.1
+                        totalWins: 0,
+                        totalLosses: 0,
+                        daysPlayed: 0,
+                        lastDay: '',
+                        wins_stocks: 0,
+                        wins_crypto: 0,
+                        wins_forex: 0,
+                        liveWins: 0,
+                        lev2Wins: 0,
+                        lessonsRead: 0,
+                        lessonsMask: 0,
+                        explainsUsed: 0,
+                        notesWritten: 0,
+                        comebacks: 0,
+                        seeded: false,
+                        // Lifetime money: profit from every win, and every loss, kept through resets
+                        lifetimeEarned: 0,
+                        lifetimeLost: 0,
+                        lifetimeSince: '',
+                        lifetimeSeeded: false
                     }
                 };
             }
@@ -910,8 +1311,9 @@
                     const parsed = SecureStore.get(this.storageKey);
                     if (parsed && typeof parsed === 'object') {
                         const def = this.getDefaultState();
-                        this.unlocked = parsed.unlocked || {};
+                        this.unlocked = parsed.unlocked && typeof parsed.unlocked === 'object' ? parsed.unlocked : {};
                         this.stats = { ...def.stats, ...(parsed.stats || {}) };
+                        Object.keys(def.stats).forEach(k => { if (typeof this.stats[k] !== typeof def.stats[k]) this.stats[k] = def.stats[k]; });
                     } else {
                         const def = this.getDefaultState();
                         this.unlocked = def.unlocked;
@@ -930,6 +1332,8 @@
 
             resetAll() {
                 const def = this.getDefaultState();
+                // Lifetime money isn't an achievement, so it stays
+                ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
                 this.save();
@@ -941,6 +1345,42 @@
                 this.evaluate();
             }
 
+            // Wins and losses weren't counted here before 1.1, so start them from the saved account
+            seedFromAccount(wins, losses) {
+                if (this.stats.seeded) return;
+                this.stats.seeded = true;
+                if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
+                if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                this.evaluate(true);
+            }
+
+            // Lifetime money starts with 1.1, from the gain or loss already on the account
+            seedLifetime(balance, start) {
+                if (this.stats.lifetimeSeeded) return;
+                this.stats.lifetimeSeeded = true;
+                this.stats.lifetimeSince = this.stats.lifetimeSince || new Date().toISOString().slice(0, 10);
+                const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
+                if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
+                this.save();
+            }
+
+            // Lessons are counted once each (by number), Explain once per chart, notes once per trade
+            recordLesson(i) {
+                const bit = 1 << i;
+                if (!Number.isInteger(i) || i < 0 || i > 30 || (this.stats.lessonsMask & bit)) return;
+                this.stats.lessonsMask |= bit;
+                this.stats.lessonsRead += 1;
+                this.evaluate();
+            }
+            recordExplain() { this.stats.explainsUsed += 1; this.evaluate(); }
+            static marketOf(symbol, live) {
+                const sym = String(symbol || '');
+                if (live || /USDT|BTC|ETH|SOL/.test(sym)) return 'crypto';
+                if (/^(EUR|GBP|USD|AUD|NZD|CHF|CAD) \/ /.test(sym)) return 'forex';
+                return 'stocks';
+            }
+            recordNote() { this.stats.notesWritten += 1; this.evaluate(); }
+
             recordTradeOutcome(event) {
                 const {
                     isWin,
@@ -949,10 +1389,21 @@
                     allocationPct,
                     leverage,
                     difficulty,
-                    usedHint
+                    usedHint,
+                    market,
+                    live,
+                    pnl
                 } = event;
 
                 this.stats.totalTrades += 1;
+                // A trade can't win or lose more than the whole account, so anything bigger is bad data
+                if (Number.isFinite(pnl) && Math.abs(pnl) < 1e9) {
+                    if (pnl > 0) this.stats.lifetimeEarned += pnl; else this.stats.lifetimeLost -= pnl;
+                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = new Date().toISOString().slice(0, 10);
+                }
+                if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
+                const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                if (day > this.stats.lastDay) { this.stats.lastDay = day; this.stats.daysPlayed += 1; }
                 if (streak > this.stats.bestStreak) {
                     this.stats.bestStreak = streak;
                 }
@@ -964,6 +1415,8 @@
                 }
                 if (this.stats.dippedBelow7500 && balance >= 10000) {
                     this.stats.comebackAchieved = true;
+                    this.stats.dippedBelow7500 = false;
+                    this.stats.comebacks = Math.max(this.stats.comebacks, 0) + 1;
                 }
 
                 if (isWin) {
@@ -979,12 +1432,15 @@
                     if (!usedHint) {
                         this.stats.noHintWins += 1;
                     }
+                    if (leverage === 2) this.stats.lev2Wins += 1;
+                    if (market === 'stocks' || market === 'crypto' || market === 'forex') this.stats['wins_' + market] += 1;
+                    if (live) this.stats.liveWins += 1;
                 }
 
                 this.evaluate();
             }
 
-            evaluate() {
+            evaluate(quiet) {
                 let newlyUnlocked = [];
 
                 this.definitions.forEach(ach => {
@@ -1000,6 +1456,8 @@
                 this.save();
                 this.updateBadgeCount();
 
+                if (quiet) return;
+                if (newlyUnlocked.length > 3) newlyUnlocked = newlyUnlocked.slice(-3); // don't flood the screen
                 newlyUnlocked.forEach((ach, idx) => {
                     setTimeout(() => {
                         this.showToast(ach);
@@ -1009,7 +1467,7 @@
             }
 
             updateBadgeCount() {
-                const unlockedCount = Object.keys(this.unlocked).length;
+                const unlockedCount = this.definitions.filter(a => this.unlocked[a.id]).length;
                 const total = this.definitions.length;
                 const badge = document.getElementById('hudAchievementCount');
                 if (badge) badge.textContent = `${unlockedCount}/${total}`;
@@ -1020,7 +1478,7 @@
                 if (!container) return;
 
                 const toast = document.createElement('div');
-                toast.className = 'pointer-events-none bg-slate-900/95 backdrop-blur-md border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
+                toast.className = 'pointer-events-none bg-slate-900 border border-amber-500/50 rounded-xl p-3.5 shadow-2xl shadow-amber-500/10 flex items-center gap-3 animate-toast-in';
                 toast.innerHTML = `
                     <div class="w-10 h-10 rounded-lg bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
                         ${ach.icon}
@@ -1043,47 +1501,47 @@
 
             renderModal() {
                 const grid = document.getElementById('achievementsGrid');
-                const unlockedCount = Object.keys(this.unlocked).length;
+                const unlockedCount = this.definitions.filter(a => this.unlocked[a.id]).length;
                 const total = this.definitions.length;
 
                 document.getElementById('modalAchievementProgress').textContent = `${unlockedCount} / ${total}`;
                 document.getElementById('achievementOverallBar').style.width = `${(unlockedCount / total) * 100}%`;
 
-                grid.innerHTML = this.definitions.map(ach => {
-                    const isUnlocked = Boolean(this.unlocked[ach.id]);
-                    const rawProg = Math.min(ach.target, ach.getProgress(this.stats));
-                    const pct = Math.min(100, Math.round((rawProg / ach.target) * 100));
+                const usd = (v) => '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                const net = this.stats.lifetimeEarned - this.stats.lifetimeLost;
+                document.getElementById('achLifetimeEarned').textContent = usd(this.stats.lifetimeEarned);
+                const netEl = document.getElementById('achLifetimeNet');
+                netEl.textContent = (net < 0 ? '-' : '+') + usd(net);
+                netEl.className = 'font-mono text-sm sm:text-base font-bold ' + (net < 0 ? 'text-rose-400' : net > 0 ? 'text-emerald-300' : 'text-slate-200');
+                const since = /^\d{4}-\d{2}-\d{2}$/.test(this.stats.lifetimeSince)
+                    ? new Date(this.stats.lifetimeSince + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+                document.getElementById('achLifetimeSince').textContent = 'Every winning trade adds up here, and resets don\u2019t clear it.' + (since ? ' Counting since ' + since + '.' : '');
 
-                    const progressText = ach.isCurrency
-                        ? `$${rawProg.toLocaleString()} / $${ach.target.toLocaleString()}`
-                        : `${rawProg} / ${ach.target}`;
-
+                const fmt = (a, v) => (a.isCurrency ? '$' + Math.floor(v).toLocaleString('en-US') : Math.floor(v).toLocaleString('en-US'));
+                grid.innerHTML = this.families.map(f => {
+                    const done = f.items.filter(a => this.unlocked[a.id]).length;
+                    const next = f.items.find(a => !this.unlocked[a.id]);
+                    const allDone = !next;
+                    const prog = next ? Math.min(next.target, next.getProgress(this.stats)) : 1;
+                    const pct = next ? Math.min(100, Math.round((prog / next.target) * 100)) : 100;
+                    const chips = f.items.map(a => {
+                        const on = Boolean(this.unlocked[a.id]);
+                        return `<span title="${a.title}: ${a.desc}" class="text-[10px] font-mono px-1.5 py-0.5 rounded border ${on ? 'bg-amber-500/20 border-amber-500/50 text-amber-200' : 'bg-slate-900 border-slate-800 text-slate-500'}">${on ? '\u2713 ' : ''}${a.title}</span>`;
+                    }).join('');
                     return `
-                        <div class="rounded-xl p-3.5 border transition ${
-                            isUnlocked
-                                ? 'bg-amber-500/10 border-amber-500/40 shadow-sm'
-                                : 'bg-slate-950/75 border-slate-800/90 opacity-80'
-                        }">
+                        <div class="rounded-xl p-3.5 border ${allDone ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-950/75 border-slate-800/90'}">
                             <div class="flex items-start gap-3">
-                                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${
-                                    isUnlocked
-                                        ? 'bg-amber-500/20 border border-amber-500/40'
-                                        : 'bg-slate-900 border border-slate-800 grayscale'
-                                }">
-                                    ${ach.icon}
-                                </div>
+                                <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${done ? 'bg-amber-500/20 border border-amber-500/40' : 'bg-slate-900 border border-slate-800 grayscale'}">${f.icon}</div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <h4 class="text-xs sm:text-sm font-bold ${isUnlocked ? 'text-white' : 'text-slate-300'} truncate">${ach.title}</h4>
-                                        ${isUnlocked
-                                            ? '<span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-bold shrink-0">Unlocked</span>'
-                                            : `<span class="text-[10px] font-mono text-slate-500 shrink-0">${progressText}</span>`
-                                        }
+                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
+                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${done} / ${f.items.length}</span>
                                     </div>
-                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${ach.desc}</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
                                     <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
-                                        <div class="h-full ${isUnlocked ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
+                                        <div class="h-full ${allDone ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
                                     </div>
+                                    <div class="flex flex-wrap gap-1 mt-2">${chips}</div>
                                 </div>
                             </div>
                         </div>
@@ -1110,9 +1568,9 @@
                         { symbol: 'ETH / USDT', basePrice: 3180.0, volatility: 0.022, decimals: 2 }
                     ],
                     FOREX: [
-                        { symbol: 'EUR / USD', basePrice: 1.0845, volatility: 0.0025, decimals: 4 },
-                        { symbol: 'GBP / USD', basePrice: 1.2910, volatility: 0.0030, decimals: 4 },
-                        { symbol: 'USD / JPY', basePrice: 151.40, volatility: 0.0035, decimals: 2 }
+                        { symbol: 'EUR / USD', basePrice: 1.0845, volatility: 0.0025, decimals: 4, currency: '' },
+                        { symbol: 'GBP / USD', basePrice: 1.2910, volatility: 0.0030, decimals: 4, currency: '' },
+                        { symbol: 'USD / JPY', basePrice: 151.40, volatility: 0.0035, decimals: 2, currency: '' }
                     ]
                 };
 
@@ -1487,9 +1945,11 @@
         class ChartRenderer {
             constructor(canvasId) {
                 this.canvas = document.getElementById(canvasId);
-                this.ctx = this.canvas.getContext('2d');
+                this.ctx = this.canvas.getContext('2d', { alpha: false });
                 this.candles = [];
+                this.frame = 0;
                 this.decimals = 2;
+                this.currency = '$';
                 this.meta = {};
 
                 // Visual Toggles
@@ -1538,6 +1998,7 @@
                     const padLeft = 14;
                     const padRight = 68;
                     const plotWidth = rect.width - padLeft - padRight;
+                    const before = this.hoverIndex;
 
                     if (this.mouseX >= padLeft && this.mouseX <= padLeft + plotWidth && this.candles.length > 0) {
                         const slotWidth = plotWidth / this.view.span;
@@ -1546,18 +2007,12 @@
                     } else {
                         this.hoverIndex = -1;
                     }
-                    this.updateTooltip();
+                    if (this.hoverIndex !== before) this.updateTooltip();
                     this.render();
                 };
 
                 this.canvas.addEventListener('mousemove', (e) => updateHover(e.clientX, e.clientY));
-                this.canvas.addEventListener('mouseleave', () => {
-                    this.hoverIndex = -1;
-                    this.mouseX = -1;
-                    this.mouseY = -1;
-                    this.updateTooltip();
-                    this.render();
-                });
+                this.canvas.addEventListener('mouseleave', () => this.clearHover());
 
                 this.canvas.addEventListener('touchmove', (e) => {
                     if (e.touches && e.touches.length > 0) {
@@ -1565,11 +2020,17 @@
                     }
                 }, { passive: true });
 
-                this.canvas.addEventListener('touchend', () => {
-                    this.hoverIndex = -1;
-                    this.updateTooltip();
-                    this.render();
-                });
+                // touchcancel fires instead of touchend when a swipe turns into a page scroll
+                this.canvas.addEventListener('touchend', () => this.clearHover());
+                this.canvas.addEventListener('touchcancel', () => this.clearHover());
+            }
+
+            clearHover() {
+                this.hoverIndex = -1;
+                this.mouseX = -1;
+                this.mouseY = -1;
+                this.updateTooltip();
+                this.render();
             }
 
             resize() {
@@ -1578,11 +2039,15 @@
                 const dpr = window.devicePixelRatio || 1;
                 const width = parent.clientWidth;
                 const height = parent.clientHeight;
+                // Resizing wipes the canvas and reallocates its memory, so only do it when needed
+                if (width === this.width && height === this.height && dpr === this.dpr) return;
+                this.dpr = dpr;
                 this.canvas.width = Math.max(1, Math.floor(width * dpr));
                 this.canvas.height = Math.max(1, Math.floor(height * dpr));
                 this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 this.width = width;
                 this.height = height;
+                this.paint(); // right away, so the wiped canvas is never shown
             }
 
             isZoomed() { return this.view.span < this.totalSlots - 0.01; }
@@ -1704,6 +2169,7 @@
             }
 
             findFVGs() {
+                if (this.gaps) return this.gaps;
                 const c = this.candles, out = [];
                 for (let i = 2; i < c.length; i++) {
                     const a = c[i - 2], b = c[i];
@@ -1717,7 +2183,7 @@
                     }
                     out.push({ i, bull, top, bottom, filledAt });
                 }
-                return out;
+                return (this.gaps = out);
             }
 
             setData(candles, decimals = 2, meta = {}) {
@@ -1726,6 +2192,8 @@
                 const sig = meta.drawKey || (candles.length ? candles[0].open + '|' + candles[0].close : '');
                 if (sig !== this._sig) {
                     this.drawings = []; this.draft = null; this._sig = sig; this._t0 = undefined;
+                    this.hoverIndex = -1; // the old chart's candle details don't belong to this one
+                    this.updateTooltip();
                     this.resetZoom(false);
                 } else if (meta.drawKey && candles.length && this._t0 !== undefined && candles[0].time !== this._t0) {
                     const shift = Math.round((candles[0].time - this._t0) / 60);
@@ -1738,15 +2206,19 @@
                 this.candles = candles;
                 this.decimals = decimals;
                 this.meta = meta;
+                this.averages = this.gaps = null; // worked out again on the next paint
+                if (this.hoverIndex >= 0) this.updateTooltip();
                 this.render();
             }
 
+            // Building a number formatter is slow, so keep one per number of decimals
             formatPrice(val) {
-                return Number(val).toLocaleString('en-US', {
-                    minimumFractionDigits: this.decimals,
-                    maximumFractionDigits: this.decimals
-                });
+                const cache = this.formatters || (this.formatters = {}), d = this.decimals;
+                if (!cache[d]) cache[d] = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+                return cache[d].format(val);
             }
+
+            formatMoney(val) { return this.currency + this.formatPrice(val); }
 
             calculateEMA(period) {
                 const k = 2 / (period + 1);
@@ -1799,7 +2271,14 @@
                 }
             }
 
+            // However many changes happen between two screen refreshes, the chart is drawn once
             render() {
+                if (!this.frame) this.frame = requestAnimationFrame(() => this.paint());
+            }
+
+            // Draws now. Use render() unless the pixels are needed immediately.
+            paint() {
+                if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
                 if (!this.ctx || !this.width || !this.height) return;
                 const ctx = this.ctx;
                 const w = this.width;
@@ -1830,6 +2309,7 @@
                 const firstVis = Math.max(0, Math.floor(this.view.start));
                 const lastVis = Math.min(this.candles.length - 1, Math.ceil(this.view.start + this.view.span) - 1);
                 const inView = lastVis >= firstVis ? this.candles.slice(firstVis, lastVis + 1) : this.candles;
+                const firstDrawn = lastVis >= firstVis ? firstVis : 0;
                 inView.forEach(c => {
                     if (c.low < minPrice) minPrice = c.low;
                     if (c.high > maxPrice) maxPrice = c.high;
@@ -1923,8 +2403,8 @@
                 if (this.showVolume && maxVol > 0) {
                     const volBaseY = h - padBottom;
                     const barW = Math.max(2, slotWidth * 0.62);
-                    this.candles.forEach((c, i) => {
-                        const x = indexToX(i) - barW / 2;
+                    inView.forEach((c, n) => {
+                        const x = indexToX(firstDrawn + n) - barW / 2;
                         const barH = (c.volume / maxVol) * volumeHeight;
                         const isUp = c.close >= c.open;
                         ctx.fillStyle = isUp ? 'rgba(16, 185, 129, 0.24)' : 'rgba(244, 63, 94, 0.24)';
@@ -1935,8 +2415,8 @@
                 // 4. Price Series (Candlesticks or Smooth Area Line)
                 if (this.chartType === 'CANDLE') {
                     const candleW = Math.max(3, slotWidth * 0.64);
-                    this.candles.forEach((c, i) => {
-                        const x = indexToX(i);
+                    inView.forEach((c, n) => {
+                        const x = indexToX(firstDrawn + n);
                         const isUp = c.close >= c.open;
                         const color = isUp ? '#10b981' : '#f43f5e';
 
@@ -1991,8 +2471,8 @@
 
                 // 5. Moving Averages (9 EMA & 21 SMA)
                 if (this.showMA && this.candles.length > 2) {
-                    const ema9 = this.calculateEMA(9);
-                    const sma21 = this.calculateSMA(21);
+                    if (!this.averages) this.averages = { ema9: this.calculateEMA(9), sma21: this.calculateSMA(21) };
+                    const { ema9, sma21 } = this.averages;
 
                     // Draw 9 EMA
                     ctx.save();
@@ -2194,6 +2674,8 @@
                 this.hintUsedThisRound = false;
 
                 this.restoreAccount();
+                this.achievements.seedFromAccount(this.wins, this.losses);
+                this.achievements.seedLifetime(this.balance, this.initialBalance);
                 this.settlePendingTrade();
                 this.firstLoad = true;
                 this.initUI();
@@ -2209,6 +2691,7 @@
                         if (this.phase === 'ANIMATING') return;
                         const newDiff = btn.dataset.diff;
                         if (newDiff === this.difficulty) return;
+                        if (newDiff === 'HARD' && !Pro.require('hard')) return;
                         this.sound.playClick();
                         this.difficulty = newDiff;
                         this.applyDifficultyRules(true);
@@ -2217,9 +2700,14 @@
 
                 // Market selector
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
+                    if (e.target.value.startsWith('LIVE:') && !Pro.require('live')) {
+                        e.target.value = this.marketCategory;
+                        return;
+                    }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
-                    if (this.phase === 'READY') {
+                    // Mid-trade, the new market starts with the next chart
+                    if (this.phase !== 'ANIMATING') {
                         this.loadNewScenario();
                     }
                 });
@@ -2238,8 +2726,10 @@
                 document.querySelectorAll('.lev-btn').forEach(btn => {
                     btn.addEventListener('click', () => {
                         if (this.phase === 'ANIMATING') return;
+                        const lev = parseInt(btn.dataset.lev, 10);
+                        if (lev > 2 && !Pro.require('leverage')) return;
                         this.sound.playClick();
-                        this.leverage = parseInt(btn.dataset.lev, 10);
+                        this.leverage = lev;
                         this.updateTicketUI();
                     });
                 });
@@ -2303,8 +2793,16 @@
                 strip.appendChild(lbl);
                 const fvgBtn = mk('Auto FVG');
                 const ring = (b, on) => ['ring-2', 'ring-indigo-400'].forEach(c => b.classList.toggle(c, on));
-                ring(fvgBtn, true);
-                fvgBtn.addEventListener('click', () => { this.sound.playClick(); this.chart.showFVG = !this.chart.showFVG; ring(fvgBtn, this.chart.showFVG); this.chart.render(); });
+                fvgBtn.setAttribute('data-pro', '');
+                this.chart.showFVG = Pro.isPro();
+                ring(fvgBtn, this.chart.showFVG);
+                fvgBtn.addEventListener('click', () => {
+                    if (!this.chart.showFVG && !Pro.require('tools')) return;
+                    this.sound.playClick();
+                    this.chart.showFVG = !this.chart.showFVG;
+                    ring(fvgBtn, this.chart.showFVG);
+                    this.chart.render();
+                });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
                 const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
@@ -2315,7 +2813,22 @@
                     toolBtns.forEach(b => ring(b, b.dataset.tool === t));
                     helpEl.textContent = help[t];
                 };
-                toolBtns.forEach(b => b.addEventListener('click', () => { this.sound.playClick(); setTool(b.dataset.tool); }));
+                const PRO_TOOLS = ['fvgbox', 'fib', 'measure'];
+                toolBtns.forEach(b => {
+                    if (PRO_TOOLS.includes(b.dataset.tool)) b.setAttribute('data-pro', '');
+                    b.addEventListener('click', () => {
+                        if (PRO_TOOLS.includes(b.dataset.tool) && !Pro.require('tools')) return;
+                        this.sound.playClick();
+                        setTool(b.dataset.tool);
+                    });
+                });
+                // Called when Pro starts (Auto FVG on) or ends (no Pro-only tool left switched on)
+                this.setProTools = (on) => {
+                    if (!on && PRO_TOOLS.includes(this.chart.tool)) setTool('cursor');
+                    this.chart.showFVG = on;
+                    ring(fvgBtn, on);
+                    this.chart.render();
+                };
                 mk('Undo').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings.pop(); this.chart.render(); });
                 mk('Clear').addEventListener('click', () => { this.sound.playClick(); this.chart.drawings = []; this.chart.render(); });
                 strip.appendChild(helpEl);
@@ -2404,7 +2917,7 @@
                 };
                 syncSoundIcon();
                 document.getElementById('btnSoundToggle').addEventListener('click', () => {
-                    this.sound.enabled = !this.sound.enabled;
+                    this.sound.setEnabled(!this.sound.enabled);
                     try { localStorage.setItem('marketPulseSound', this.sound.enabled ? 'on' : 'off'); } catch (e) {}
                     syncSoundIcon();
                     if (this.sound.enabled) this.sound.playClick();
@@ -2441,6 +2954,8 @@
                     }
 
                     if (!['ArrowUp', 'KeyW', 'ArrowDown', 'KeyS', 'Space'].includes(e.code)) return;
+                    // Ctrl+S, Cmd+W and the like belong to the browser
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
                     // Shortcuts are off while any dialog is open, so nothing happens out of sight
                     if (this.isDialogOpen()) return;
                     e.preventDefault();
@@ -2530,13 +3045,14 @@
 
                 this.syncHintBannerUI();
 
-                if (reloadScenario && this.phase === 'READY') {
+                if (reloadScenario && (this.phase === 'READY' || this.phase === 'RESULT')) {
                     this.loadNewScenario();
                 }
             }
 
             syncHintBannerUI() {
                 const banner = document.getElementById('hintBanner');
+                this.fillHint();
                 if (this.chart.showHint && this.difficulty !== 'HARD') {
                     banner.classList.remove('hidden');
                 } else {
@@ -2548,6 +3064,17 @@
                 }, 10);
             }
 
+            // The clue is only written into the page while it is showing, so it can't be read
+            // from the page source without counting as a used hint
+            fillHint() {
+                const sc = this.currentScenario;
+                if (!sc || sc.live || !sc.historyCandles) return;
+                const show = this.chart.showHint && this.difficulty !== 'HARD';
+                document.getElementById('hintTitle').textContent = show ? `Setup Clue: ${sc.pattern.name}` : '';
+                document.getElementById('hintRsiBadge').textContent = `RSI(14): ${sc.rsi.toFixed(1)}`;
+                document.getElementById('hintDescription').textContent = show ? sc.pattern.hint : '';
+            }
+
             openModal(title, body, confirmText) {
                 document.getElementById('modalTitle').textContent = title;
                 document.getElementById('modalBody').textContent = body;
@@ -2556,7 +3083,7 @@
             }
 
             isDialogOpen() {
-                return [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
+                return Boolean(document.getElementById('mpSplash')) || [...document.querySelectorAll('.fixed.inset-0')].some(el => !el.classList.contains('hidden'));
             }
 
             // Keep the practice account on this device between visits
@@ -2645,7 +3172,8 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
-                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true });
+                const live = / \(live\)$/.test(String(t.symbol || ''));
+                this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl });
                 this.saveAccount();
                 this.clearOpenChart();
             }
@@ -2713,8 +3241,10 @@
                 }
 
                 // Reuse the chart that was open before a refresh, if there is one
-                const reopened = this.firstLoad ? this.takeOpenChart() : null;
+                let reopened = this.firstLoad ? this.takeOpenChart() : null;
                 this.firstLoad = false;
+                // A Hard chart left open when Pro ended can't be reopened without Pro
+                if (reopened && reopened.scenario.difficulty === 'HARD' && !Pro.isPro()) reopened = null;
                 if (reopened) {
                     this.currentScenario = reopened.scenario;
                     if (reopened.market !== this.marketCategory || reopened.scenario.difficulty !== this.difficulty) {
@@ -2724,11 +3254,13 @@
                         this.applyDifficultyRules(false);
                     }
                 } else {
+                    if (!Pro.useChart()) return this.showDailyLimit();
                     this.currentScenario = this.generator.generate(this.marketCategory, this.difficulty);
                     this.saveOpenChart(this.currentScenario);
                 }
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(false);
                 this.hintUsedThisRound = this.chart.showHint && this.difficulty !== 'HARD';
-                const { asset, timeframe, pattern, keyLevel, rsi, historyCandles } = this.currentScenario;
+                const { asset, timeframe, pattern, keyLevel, historyCandles } = this.currentScenario;
 
                 // Hide outcome overlay
                 document.getElementById('outcomeOverlay').classList.add('hidden');
@@ -2745,17 +3277,15 @@
 
                 document.getElementById('chartTicker').textContent = asset.symbol;
                 document.getElementById('chartTimeframe').textContent = timeframe;
-                document.getElementById('chartCurrentPrice').textContent = '$' + Number(latestClose).toLocaleString('en-US', { minimumFractionDigits: asset.decimals, maximumFractionDigits: asset.decimals });
+                this.chart.decimals = asset.decimals;
+                this.chart.currency = asset.currency === undefined ? '$' : asset.currency;
+                document.getElementById('chartCurrentPrice').textContent = this.chart.formatMoney(latestClose);
 
                 const changeEl = document.getElementById('chartSetupChange');
                 changeEl.textContent = `${pctChange >= 0 ? '+' : ''}${pctChange.toFixed(2)}%`;
                 changeEl.className = `font-mono text-xs font-medium ${pctChange >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
-                // Update Hint Banner content
-                const hintsAllowed = this.difficulty !== 'HARD';
-                document.getElementById('hintTitle').textContent = hintsAllowed ? `Setup Clue: ${pattern.name}` : 'Hints locked';
-                document.getElementById('hintRsiBadge').textContent = `RSI(14): ${rsi.toFixed(1)}`;
-                document.getElementById('hintDescription').textContent = hintsAllowed ? pattern.hint : '';
+                this.fillHint();
 
                 // Render initial historical chart
                 this.chart.resize();
@@ -2763,6 +3293,15 @@
                     keyLevel,
                     keyLevelType: pattern.keyLevelType
                 });
+            }
+
+            // Free players who have used today's charts see the limit card until tomorrow or Pro
+            showDailyLimit() {
+                this.phase = 'LOCKED';
+                this.clearOpenChart();
+                ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => { document.getElementById(id).disabled = true; });
+                document.getElementById('outcomeOverlay').classList.add('hidden');
+                if (this.hooks.dailyLimit) this.hooks.dailyLimit(true);
             }
 
             executeTrade(direction) {
@@ -2807,7 +3346,7 @@
                         visibleCandles.push(nextCandle);
 
                         // Update live price ticker during reveal
-                        document.getElementById('chartCurrentPrice').textContent = '$' + this.chart.formatPrice(nextCandle.close);
+                        document.getElementById('chartCurrentPrice').textContent = this.chart.formatMoney(nextCandle.close);
                         this.sound.playTick(nextCandle.close >= nextCandle.open);
 
                         this.chart.setData(visibleCandles, asset.decimals, {
@@ -2846,7 +3385,10 @@
                     allocationPct: this.allocationPct,
                     leverage: this.leverage,
                     difficulty,
-                    usedHint: this.hintUsedThisRound || this.chart.showHint
+                    usedHint: this.hintUsedThisRound || this.chart.showHint,
+                    market: AchievementManager.marketOf(asset.symbol, !!this.currentScenario.live),
+                    live: !!this.currentScenario.live,
+                    pnl
                 });
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
@@ -2869,20 +3411,21 @@
                 const roiEl = document.getElementById('outcomeRoi');
                 const expEl = document.getElementById('outcomeExplanation');
 
-                badge.textContent = isWin ? 'PROFIT' : 'LOSS';
+                const flat = pnl === 0; // a live price can end exactly where it started
+                badge.textContent = isWin ? 'PROFIT' : flat ? 'EVEN' : 'LOSS';
                 badge.className = `px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider ${
-                    isWin ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'
+                    isWin ? 'bg-emerald-500/20 text-emerald-400' : flat ? 'bg-slate-800 text-slate-300' : 'bg-rose-500/20 text-rose-400'
                 }`;
 
                 // Judge the pattern by where price went, not by whether the trade won:
                 // shorting a bullish setup that breaks down is a win, but the pattern failed.
                 const patternWorked = pattern.bias ? (pattern.bias === 'UP') === (rawMovePct > 0) : isWin;
-                title.textContent = !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
+                title.textContent = flat ? 'Price Did Not Move' : !pattern.bias ? (isWin ? `${pattern.name} Played Out` : 'Market Moved Against Position')
                     : `${pattern.name} ${patternWorked ? 'Played Out' : 'Failed'}`;
 
                 const sign = pnl >= 0 ? '+' : '-';
                 pnlEl.textContent = `${sign}$${Math.abs(pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-                pnlEl.className = `font-mono font-bold text-base ${isWin ? 'text-emerald-400' : 'text-rose-400'}`;
+                pnlEl.className = `font-mono font-bold text-base ${isWin ? 'text-emerald-400' : flat ? 'text-slate-300' : 'text-rose-400'}`;
 
                 dirEl.textContent = `${direction === 'UP' ? 'LONG' : 'SHORT'} ${this.leverage}x`;
                 moveEl.textContent = `${rawMovePct >= 0 ? '+' : ''}${rawMovePct.toFixed(2)}%`;
@@ -2895,6 +3438,7 @@
                 expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
                     : ` Coach: you kept sizing modest (${(expo * 100).toFixed(0)}% exposure). Surviving losing streaks is what lets skill compound.`);
+                this.chart.paint(); // the journal keeps a small picture of the finished chart
                 if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
 
                 overlay.classList.remove('hidden');
@@ -3013,8 +3557,8 @@
             }
         }
 
-        // Launch Market Pulse once DOM & Canvas are ready
-        window.onload = function () {
+        // The script sits at the end of the page, so everything it needs is already there
+        const launch = function () {
             const hooks = {}; // shared between the modules below; deliberately not on window
             (function () {
             const RANKS = [['Rookie', 0], ['Apprentice', 100], ['Trader', 300], ['Pro', 700], ['Market Wizard', 1500]];
@@ -3038,7 +3582,7 @@
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-none bg-slate-950/95 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
+                d.className = 'pointer-events-none bg-slate-950 border rounded-lg px-3 py-2 text-xs font-semibold shadow-xl ' + (big ? 'border-indigo-400 text-indigo-200' : 'border-slate-700 text-slate-300');
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), big ? 4000 : 2200);
@@ -3048,7 +3592,8 @@
             btn.className = 'px-2.5 py-2 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/40 text-indigo-300 text-xs font-semibold transition cursor-pointer shrink-0';
             document.getElementById('btnAchievements').before(btn);
             const modal = document.createElement('div');
-            modal.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Trading Academy');
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3">
                     <div><h3 class="text-lg font-bold text-white">Trading Academy</h3><p id="mpRankLine" class="text-xs text-slate-400 mt-0.5"></p></div>
@@ -3060,10 +3605,28 @@
                 <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3 text-xs"><p class="text-slate-500">Educational simulator, not financial advice.</p><button id="mpShare" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer shrink-0">Copy my stats</button></div>
             </div>`;
             document.body.appendChild(modal);
-            modal.querySelector('#mpLessons').innerHTML = LESSONS.map(([t, b]) => `<details class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`).join('');
+            const lessonsEl = modal.querySelector('#mpLessons');
+            const renderLessons = () => {
+                const pro = Pro.isPro();
+                lessonsEl.innerHTML = LESSONS.map(([t, b], i) => (pro || i < PRO_CONFIG.freeLessons)
+                    ? `<details data-lesson="${i}" class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2"><summary class="cursor-pointer text-sm font-semibold text-slate-200">${t}</summary><p class="text-xs text-slate-400 leading-relaxed mt-2">${b}</p></details>`
+                    : `<button type="button" data-pro-lesson class="w-full text-left bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2 cursor-pointer"><span class="text-sm font-semibold text-slate-400">${t}</span><span class="mp-pro-tag">PRO</span></button>`).join('');
+            };
+            renderLessons();
+            Pro.onChange(renderLessons);
+            lessonsEl.addEventListener('click', (e) => { if (e.target.closest('[data-pro-lesson]')) Pro.require('lessons'); });
+            // Opening a lesson counts toward the Learning achievements
+            lessonsEl.addEventListener('toggle', (e) => {
+                const d = e.target;
+                if (d.open && d.dataset && d.dataset.lesson !== undefined) game.achievements.recordLesson(parseInt(d.dataset.lesson, 10));
+            }, true);
             const refresh = () => {
                 const i = rankIdx(xp), cur = RANKS[i][1], next = RANKS[i + 1];
-                btn.textContent = 'Learn \u00b7 ' + RANKS[i][0];
+                btn.textContent = 'Learn';
+                const rk = document.createElement('span');
+                rk.className = 'mp-rank';
+                rk.textContent = ' \u00b7 ' + RANKS[i][0];
+                btn.appendChild(rk);
                 modal.querySelector('#mpRankLine').textContent = RANKS[i][0] + ' \u00b7 ' + xp + ' XP' + (next ? ' \u00b7 ' + (next[1] - xp) + ' XP to ' + next[0] : ' \u00b7 top rank reached');
                 modal.querySelector('#mpXpBar').style.width = (next ? ((xp - cur) / (next[1] - cur)) * 100 : 100) + '%';
             };
@@ -3096,12 +3659,27 @@
             const TAGS = ['Followed plan', 'Waited for setup', 'Chased price', 'Too big', 'Fear / FOMO', 'Ignored the trend'];
             const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             let entries = [], filter = 'all', timer = null, clearArmed = false;
-            try { entries = JSON.parse(localStorage.getItem(KEY) || '[]'); if (!Array.isArray(entries)) entries = []; } catch (e) { entries = []; }
+            // Only well-formed entries are used: one damaged entry must not stop the app from opening
+            const clean = (e) => ({
+                id: String(e.id).replace(/\D/g, ''), t: Number.isFinite(e.t) ? e.t : Date.now(), sym: String(e.sym || ''),
+                dir: e.dir === 'UP' ? 'UP' : 'DOWN', lev: [1, 2, 5].includes(e.lev) ? e.lev : 1, alloc: Number(e.alloc) || 0,
+                pnl: e.pnl, win: e.win === true, pat: String(e.pat || ''), hint: e.hint === true,
+                tags: Array.isArray(e.tags) ? e.tags.filter(t => TAGS.includes(t)) : [],
+                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : ''
+            });
+            try {
+                const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
+                if (Array.isArray(saved)) entries = saved.filter(e => e && typeof e === 'object' && e.id && Number.isFinite(e.pnl)).map(clean).slice(0, 60);
+            } catch (e) {}
             const persist = () => {
                 try { localStorage.setItem(KEY, JSON.stringify(entries)); }
                 catch (e) { try { entries.slice(10).forEach(x => { x.img = ''; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e2) {} }
             };
-            const saveSoon = () => { clearTimeout(timer); timer = setTimeout(persist, 400); };
+            const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; persist(); }, 400); };
+            // Leaving the app right after typing must not lose the note
+            const saveNow = () => { if (timer) { clearTimeout(timer); timer = null; persist(); } };
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
+            window.addEventListener('pagehide', saveNow);
             const fmt = (n) => (n >= 0 ? '+' : '-') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             const rate = (a) => a.length ? Math.round(a.filter(x => x.win).length / a.length * 100) + '%' : '--';
 
@@ -3110,7 +3688,8 @@
             btn.className = 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition cursor-pointer shrink-0';
             document.getElementById('btnAchievements').before(btn);
             const modal = document.createElement('div');
-            modal.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Trade Journal');
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3"><div><h3 class="text-lg font-bold text-white">Trade Journal</h3><p class="text-xs text-slate-400 mt-0.5">Review your notes to spot habits. Small lessons add up.</p></div>
                 <button data-act="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
@@ -3120,7 +3699,7 @@
                     <button data-f="win" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Wins</button>
                     <button data-f="loss" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Losses</button>
                     <span class="flex-1"></span>
-                    <button data-act="copy" type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
+                    <button data-act="copy" data-pro type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
                     <button data-act="clear" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                 </div>
                 <div id="mpJList" class="px-5 pb-5 overflow-y-auto space-y-2"></div></div>`;
@@ -3147,15 +3726,20 @@
                 const rows = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
                     .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
                 insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
-                const list = entries.filter(e => filter === 'all' || (filter === 'win') === e.win);
-                listEl.innerHTML = list.length ? list.map(card).join('') : '<p class="text-sm text-slate-500 text-center py-8">No entries yet. Finish a trade and add a note on the result card.</p>';
+                const pro = Pro.isPro();
+                // Free players see their latest entries; older ones stay saved for when they go Pro
+                const visible = pro ? entries : entries.slice(0, PRO_CONFIG.freeJournalEntries);
+                const list = visible.filter(e => filter === 'all' || (filter === 'win') === e.win);
+                const hidden = entries.length - visible.length;
+                listEl.innerHTML = (list.length ? list.map(card).join('') : `<p class="text-sm text-slate-500 text-center py-8">${entries.length ? 'No ' + (filter === 'win' ? 'wins' : 'losses') + ' in your journal yet.' : 'No entries yet. Finish a trade and add a note on the result card.'}</p>`)
+                    + (hidden > 0 ? `<button type="button" data-act="pro" class="w-full text-left bg-indigo-500/10 border border-indigo-500/30 rounded-lg p-3 text-xs text-indigo-200 cursor-pointer">${hidden} older ${hidden === 1 ? 'entry is' : 'entries are'} saved. <span class="font-semibold underline">Go Pro to see your full journal.</span></button>` : '');
             };
 
             const toast = (t) => {
                 const c = document.getElementById('toastContainer');
                 if (!c) return;
                 const d = document.createElement('div');
-                d.className = 'pointer-events-none bg-slate-950/95 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.className = 'pointer-events-none bg-slate-950 border border-slate-700 text-slate-300 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
                 d.textContent = t;
                 c.appendChild(d);
                 setTimeout(() => d.remove(), 2200);
@@ -3169,11 +3753,13 @@
                 if (act === 'close') close();
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
+                else if (act === 'pro') Pro.require('journal');
                 else if (act === 'copy') {
+                    if (!Pro.require('journal')) return;
                     const text = entries.map(e => `${new Date(e.t).toLocaleDateString()} | ${e.sym} ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x | ${fmt(e.pnl)} | ${e.pat}${(e.tags || []).length ? ' | ' + e.tags.join(', ') : ''}${e.note ? '\n  ' + e.note : ''}`).join('\n');
                     try { await navigator.clipboard.writeText(text || 'Journal is empty'); toast('Journal copied'); } catch (e) { toast('Copy is not available here'); }
                 } else if (act === 'clear') {
-                    if (!clearArmed) { clearArmed = true; t.textContent = 'Click again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
+                    if (!clearArmed) { clearArmed = true; t.textContent = 'Tap again to clear'; setTimeout(() => { clearArmed = false; t.textContent = 'Clear'; }, 3000); }
                     else { entries = []; clearArmed = false; t.textContent = 'Clear'; persist(); render(); }
                 }
             });
@@ -3204,7 +3790,11 @@
                     ['bg-indigo-500/25', 'border-indigo-400', 'text-indigo-200'].forEach(c => b.classList.toggle(c, i < 0));
                     saveSoon();
                 });
-                f.querySelector('textarea').addEventListener('input', (ev) => { e.note = ev.target.value; saveSoon(); });
+                let noted = !!(e.note && e.note.trim());
+                f.querySelector('textarea').addEventListener('input', (ev) => {
+                    e.note = ev.target.value; saveSoon();
+                    if (!noted && e.note.trim().length >= 3) { noted = true; game.achievements.recordNote(); }
+                });
             };
 
             hooks.journal = {
@@ -3212,25 +3802,27 @@
                     const e = Object.assign({ id: Date.now() + '' + Math.floor(Math.random() * 1000), t: Date.now(), tags: [], note: '', img: '' }, info);
                     entries.unshift(e);
                     entries = entries.slice(0, 60);
+                    try {
+                        const cv = document.getElementById('tradingCanvas'), th = document.createElement('canvas');
+                        th.width = 240; th.height = Math.max(1, Math.round(240 * cv.height / cv.width));
+                        th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height);
+                        e.img = th.toDataURL('image/jpeg', 0.6);
+                    } catch (err) {}
                     persist();
                     render();
                     buildForm(e);
-                    setTimeout(() => {
-                        try {
-                            const cv = document.getElementById('tradingCanvas'), th = document.createElement('canvas');
-                            th.width = 240; th.height = Math.max(1, Math.round(240 * cv.height / cv.width));
-                            th.getContext('2d').drawImage(cv, 0, 0, th.width, th.height);
-                            e.img = th.toDataURL('image/jpeg', 0.6);
-                        } catch (err) {}
-                        saveSoon();
-                        render();
-                    }, 150);
                 }
             };
+            Pro.onChange(render);
             render();
         })();
 
         const game = new MarketPulseGame(hooks);
+        // The price labels are drawn before their font has loaded, so draw them again once it has
+        if (document.fonts && document.fonts.load) {
+            Promise.all(['11px "JetBrains Mono"', 'bold 10px "JetBrains Mono"'].map(f => document.fonts.load(f)))
+                .then(() => game.chart.render()).catch(() => {});
+        }
         window.addEventListener('storage', (e) => {
             if (e.key === 'marketPulseAccount' || e.key === 'marketPulsePendingTrade') location.reload();
         });
@@ -3256,7 +3848,7 @@
             const explain = () => {
                 const ch = g.chart, c = ch.candles;
                 if (c.length < 10) return ['Not enough candles yet.'];
-                const f = (v) => '$' + ch.formatPrice(v);
+                const f = (v) => ch.formatMoney(v);
                 const n = Math.min(20, c.length - 1), last = c[c.length - 1].close, first = c[c.length - 1 - n].close;
                 const avg = c.slice(-n).reduce((s, x) => s + x.high - x.low, 0) / n, ratio = (last - first) / avg;
                 const out = [];
@@ -3274,6 +3866,7 @@
                 out.push('This describes what already happened. It is not a prediction. Look for several clues pointing the same way, and keep your size small while you learn.');
                 return out;
             };
+            let explainedFor = null;
             explainBtn.addEventListener('click', () => {
                 if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; return; }
                 panel.textContent = '';
@@ -3285,6 +3878,7 @@
                 });
                 panel.classList.remove('hidden');
                 explainBtn.textContent = 'Hide explanation';
+                if (g.currentScenario && g.currentScenario !== explainedFor) { explainedFor = g.currentScenario; g.achievements.recordExplain(); }
             });
             hooks.hideExplain = () => { panel.classList.add('hidden'); explainBtn.textContent = 'Explain this chart'; };
 
@@ -3297,7 +3891,8 @@
                 ['Not sure?', 'Tap Explain this chart for a plain-English read, or the Pattern Hint. It is fine to skip a setup when nothing looks clear. Choosing when not to trade is a real skill.']
             ];
             const gm = document.createElement('div');
-            gm.className = 'hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            gm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            gm.setAttribute('role', 'dialog'); gm.setAttribute('aria-modal', 'true'); gm.setAttribute('aria-label', 'How to play');
             gm.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">How to play</h3></div><ol id="mpSteps" class="px-5 py-2 overflow-y-auto space-y-3"></ol><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="legal/terms.html" data-legal="terms" class="text-xs text-slate-500 hover:text-slate-300 underline underline-offset-2">Terms and Privacy</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Got it</button></div></div>';
             document.body.appendChild(gm);
             STEPS.forEach(([t, b], i) => {
@@ -3317,10 +3912,10 @@
             // First launch: the disclaimer and the Terms must be accepted before anything else.
             // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
             // and everyone is asked to agree again on their next launch.
-            const TERMS_VERSION = '2026-12-17';
+            const TERMS_VERSION = '2026-12-20';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
-            dm.className = 'hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-50 flex items-center justify-center p-4';
+            dm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
             dm.style.zIndex = '60';
             dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
                 + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Before you start</h3></div>'
@@ -3475,7 +4070,7 @@
             // Remove the stock-price key that older versions saved on this device
             try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
 
-            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, trade: null, clock: null, raf: 0 };
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, msgAt: 0, savedAt: 0, loaded: null, trade: null, clock: null, watch: null, raf: 0 };
             // Trades only open or close on a price from the live feed in the last few seconds,
             // never on an old price while the feed is reconnecting
             const FRESH_MS = 8000;
@@ -3516,27 +4111,39 @@
                 }
                 meta.drawKey = 'live:' + S.id;
                 g.chart.setData(view.map((x, i) => ({ index: i, time: x.time, open: x.open, high: x.high, low: x.low, close: x.close, volume: Math.round(x.volume * 1000) / 1000 })), 2, meta);
+                $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(c.slice(-WINDOW), 14).toFixed(1);
                 const first = view[0].close, lastP = S.last || view[view.length - 1].close, pct = (lastP - first) / first * 100;
-                $('chartCurrentPrice').textContent = '$' + g.chart.formatPrice(lastP);
+                $('chartCurrentPrice').textContent = g.chart.formatMoney(lastP);
                 const ch = $('chartSetupChange');
                 ch.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
                 ch.className = 'font-mono text-xs font-medium ' + (pct >= 0 ? 'text-emerald-400' : 'text-rose-400');
                 if (S.trade) updateTradeUI();
             };
 
-            const fetchJSON = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+            const fetchJSON = async (url) => {
+                const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+                try {
+                    const r = await fetch(url, { signal: stop.signal });
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return await r.json();
+                } finally { clearTimeout(timer); }
+            };
 
             const connect = async () => {
                 const gen = ++S.gen;
                 disconnect(false);
-                S.candles = []; S.last = null; S.lastAt = 0;
-                setPill('Connecting', 'wait'); setNote('');
+                // Reconnecting to the same market keeps its chart on screen until the new prices load.
+                // lastAt = 0 means nothing can be traded on those old prices.
+                if (S.loaded !== S.id) { S.candles = []; S.last = null; S.loaded = null; }
+                S.lastAt = 0;
+                setPill(S.loaded ? 'Reconnecting' : 'Connecting', 'wait'); setNote('');
                 draw();
                 try {
                     const rows = await fetchJSON('https://api.exchange.coinbase.com/products/' + S.id + '/candles?granularity=60');
                     if (gen !== S.gen) return;
                     S.candles = rows.slice(0, 120).reverse().map(r => ({ time: r[0], low: r[1], high: r[2], open: r[3], close: r[4], volume: r[5] }));
                     S.last = S.candles.length ? S.candles[S.candles.length - 1].close : null;
+                    S.loaded = S.id;
                     if (S.trade) { // the candle list was reloaded, so find the entry candle again
                         let i = S.candles.length - 1;
                         while (i > 0 && S.candles[i].time > S.trade.at) i--;
@@ -3556,17 +4163,26 @@
                 S.ws = ws;
                 ws.onopen = () => {
                     if (gen !== S.gen) return ws.close();
-                    S.retry = 0;
+                    S.msgAt = Date.now();
                     ws.send(JSON.stringify(sub()));
                     setPill('Live', 'ok');
                 };
-                ws.onmessage = (ev) => { if (gen !== S.gen) return; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
+                ws.onmessage = (ev) => { if (gen !== S.gen) return; S.msgAt = Date.now(); S.retry = 0; try { onMsg(JSON.parse(ev.data)); } catch (e) {} };
                 ws.onclose = () => {
                     if (gen !== S.gen || !S.on) return;
                     setPill('Reconnecting', 'wait');
                     const wait = Math.min(30000, 1000 * Math.pow(2, S.retry++));
-                    S.retryTimer = setTimeout(() => openSocket(gen, url, sub, onMsg), wait);
+                    // A full reconnect also reloads the candles, so the minutes missed offline are filled in
+                    S.retryTimer = setTimeout(() => { if (S.on) connect(); }, wait);
                 };
+            };
+
+            // Phones can freeze a connection without closing it. If a visible chart hears nothing
+            // for 30 seconds, start a new connection.
+            const silent = (ms) => S.on && S.ws && S.ws.readyState === 1 && Date.now() - S.msgAt > ms;
+            const startWatch = () => {
+                clearInterval(S.watch);
+                S.watch = setInterval(() => { if (document.visibilityState === 'visible' && silent(30000)) connect(); }, 5000);
             };
 
             const disconnect = (bump) => {
@@ -3588,6 +4204,10 @@
                 const t = S.trade, move = (S.last - t.entry) / t.entry, dirMove = t.dir === 'UP' ? move : -move;
                 return Math.max(-t.alloc, t.alloc * dirMove * g.leverage);
             };
+            const saveTrade = () => {
+                S.savedAt = Date.now();
+                g.savePendingTrade({ pre: S.trade.pre, trade: { ...S.trade.record, exitPrice: S.last } });
+            };
             const updateTradeUI = () => {
                 const t = S.trade; if (!t) return;
                 const left = Math.max(0, t.endsAt - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
@@ -3596,8 +4216,9 @@
                 if (!fresh()) { closeBtn.textContent = 'Waiting for the live price...'; closeBtn.disabled = true; return; }
                 closeBtn.disabled = false;
                 closeBtn.textContent = 'Close trade now (' + money(pnlNow()) + ')';
-                // Keep the open trade saved at the latest price, so closing the app settles it there
-                g.savePendingTrade({ pre: t.pre, trade: { ...t.record, exitPrice: S.last } });
+                // Keep the open trade saved at the latest price, so closing the app settles it there.
+                // Prices can change many times a second; once a second is enough for the save.
+                if (Date.now() - S.savedAt >= 1000) saveTrade();
                 if (left <= 0) finish();
             };
 
@@ -3667,16 +4288,19 @@
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
                 $('hintTitle').textContent = 'Live market';
                 $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
-                try { $('hintRsiBadge').textContent = 'RSI(14): ' + g.generator.calculateRSI(S.candles.slice(-WINDOW), 14).toFixed(1); } catch (e) {}
+                if (changed) $('hintRsiBadge').textContent = 'RSI(14): --';
+                g.chart.currency = '$';
                 g.hintUsedThisRound = false;
                 g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
                 g.chart.resize();
-                if (changed) connect(); else draw();
+                if (changed) { startWatch(); connect(); } else draw();
             };
 
             const leave = () => {
                 if (!S.on) return;
                 S.on = false;
+                S.loaded = null;
+                clearInterval(S.watch); S.watch = null;
                 disconnect(true);
                 if (S.trade) g.clearPendingTrade();
                 clearInterval(S.clock); S.clock = null; S.trade = null;
@@ -3699,7 +4323,9 @@
             };
             // If the market changes mid-trade, the live trade still finishes on its own clock.
             document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible' && S.on && S.ws && S.ws.readyState > 1) connect();
+                if (!S.on) return;
+                if (document.visibilityState === 'hidden') { if (S.trade && fresh()) saveTrade(); }
+                else if ((S.ws && S.ws.readyState > 1) || silent(10000)) connect();
             });
         })();
 
@@ -3802,7 +4428,437 @@
                 [...wrap.parentElement.children].forEach(el => { if (el !== wrap) ro.observe(el, box); });
             }
         })();
+        // ==========================================
+        // 8. MARKET PULSE PRO: paywall, Go Pro button and the free limits
+        // ==========================================
+        (function () {
+            if (!Pro.enabled) return; // no RevenueCat key yet: no paywall, everything unlocked
+            const g = game, $ = (id) => document.getElementById(id);
+            const sel = $('marketSelector');
+            const FREE = PRO_CONFIG.freeChartsPerDay;
+            const REASONS = {
+                hard: 'Hard mode is part of Pro.',
+                leverage: '5x leverage is part of Pro.',
+                live: 'Live crypto is part of Pro.',
+                tools: 'Auto FVG, FVG Box, Fib and Measure are part of Pro.',
+                journal: 'Your full trade journal and export are part of Pro.',
+                lessons: 'Every Trading Academy lesson comes with Pro.',
+                charts: 'You\u2019ve used today\u2019s ' + FREE + ' free charts.'
+            };
+            const BENEFITS = [
+                ['Unlimited charts', 'Free players get ' + FREE + ' a day.'],
+                ['Hard mode and 5x leverage', 'Fakeouts, stop hunts and no hints.'],
+                ['Live crypto', 'Practice on real BTC, ETH and SOL prices.'],
+                ['Pro chart tools', 'Auto FVG, FVG Box, Fib and Measure.'],
+                ['Full journal and every lesson', 'Your whole trade history, plus export.']
+            ];
+            const toast = (t, ms) => {
+                const c = $('toastContainer');
+                if (!c) return;
+                const d = document.createElement('div');
+                d.className = 'pointer-events-none bg-slate-950 border border-emerald-500/40 text-emerald-200 rounded-lg px-3 py-2 text-xs font-semibold shadow-xl';
+                d.textContent = t;
+                c.appendChild(d);
+                setTimeout(() => d.remove(), ms || 3200);
+            };
+            const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+
+            // Pro-only controls show a small PRO tag while locked (see [data-pro] in the styles)
+            const hardBtn = document.querySelector('.diff-btn[data-diff="HARD"]');
+            if (hardBtn) hardBtn.setAttribute('data-pro', '');
+            document.querySelectorAll('.lev-btn').forEach(b => { if (parseInt(b.dataset.lev, 10) > 2) b.setAttribute('data-pro', ''); });
+            const liveOpts = [...sel.querySelectorAll('option')].filter(o => o.value.startsWith('LIVE:'));
+            liveOpts.forEach(o => { o.dataset.label = o.textContent; });
+
+            // Go Pro button, first in the header's button row
+            const proBtn = document.createElement('button');
+            proBtn.type = 'button';
+            proBtn.id = 'mpProBtn';
+            $('btnAchievements').parentElement.prepend(proBtn);
+
+            // Shown over the chart once today's free charts are used
+            const limit = document.createElement('div');
+            limit.id = 'mpDailyLimit';
+            limit.className = 'hidden absolute inset-0 z-20 bg-slate-950/85 flex items-center justify-center p-4';
+            limit.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl">
+                <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Daily limit reached</div>
+                <h3 class="text-lg font-bold text-white mt-1">That\u2019s today\u2019s ${FREE} free charts</h3>
+                <p class="text-xs text-slate-400 leading-relaxed mt-2">Your free charts come back at midnight. Go Pro for unlimited charts, Hard mode, 5x leverage and live crypto.</p>
+                <button type="button" data-act="pro" class="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">See Pro</button>
+            </div>`;
+            $('chartWrapper').appendChild(limit);
+            limit.querySelector('[data-act="pro"]').addEventListener('click', () => open('charts'));
+            let warned = -1;
+            hooks.dailyLimit = (on) => {
+                limit.classList.toggle('hidden', !on);
+                if (on || Pro.isPro()) return;
+                const left = Pro.chartsLeft();
+                if ((left === 5 || left === 1) && left !== warned) {
+                    warned = left;
+                    toast(left === 1 ? 'Last free chart for today' : left + ' free charts left today');
+                }
+            };
+            if (g.phase === 'LOCKED') hooks.dailyLimit(true);
+            // A new day brings new charts, even if the app stayed open overnight
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible') return;
+                Pro.refresh();
+                if (g.phase === 'LOCKED' && Pro.chartsLeft() > 0) g.loadNewScenario();
+            });
+
+            // ---------- Paywall ----------
+            const modal = document.createElement('div');
+            modal.id = 'mpPaywall';
+            modal.setAttribute('role', 'dialog');
+            modal.setAttribute('aria-modal', 'true');
+            modal.setAttribute('aria-labelledby', 'mpPwTitle');
+            modal.className = 'hidden fixed inset-0 bg-slate-950/85 flex items-end sm:items-center justify-center sm:p-4';
+            modal.style.zIndex = '60';
+            modal.innerHTML = `<div class="mp-pw-card bg-slate-900 border border-slate-700 w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl">
+                <div class="p-5 pb-3 flex items-start justify-between gap-3">
+                    <div>
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Market Pulse Pro</div>
+                        <h3 id="mpPwTitle" class="text-xl font-bold text-white mt-1">Practice without limits</h3>
+                        <p id="mpPwReason" class="text-xs text-slate-400 mt-1"></p>
+                    </div>
+                    <button type="button" data-pw="close" aria-label="Close" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
+                </div>
+                <div id="mpPwOffer">
+                    <ul class="px-5 space-y-2.5">${BENEFITS.map(([t, d]) => `<li class="flex gap-2.5"><svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><div><div class="text-sm font-semibold text-slate-100">${t}</div><div class="text-xs text-slate-400">${d}</div></div></li>`).join('')}</ul>
+                    <div id="mpPwFounder" class="hidden mx-5 mt-4 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3">
+                        <div class="text-[11px] font-mono uppercase tracking-wider text-amber-300 font-bold">Founder price</div>
+                        <p class="text-xs text-slate-300 leading-relaxed mt-1">Subscribe at the launch price and keep it for as long as you stay subscribed. Founding members also get a Founder badge.</p>
+                    </div>
+                    <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
+                    <div class="px-5 pt-4">
+                        <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
+                        <p id="mpPwFine" class="text-[11px] text-slate-500 leading-relaxed mt-3"></p>
+                    </div>
+                </div>
+                <div id="mpPwMember" class="hidden px-5">
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4">
+                        <div class="text-sm font-bold text-emerald-300">Pro is active</div>
+                        <p id="mpPwMemberLine" class="text-xs text-slate-300 mt-1"></p>
+                    </div>
+                    <div id="mpPwBadge" class="hidden mt-3 rounded-xl border border-amber-400/50 bg-gradient-to-br from-amber-400/20 to-amber-600/5 p-4 text-center">
+                        <div class="text-2xl leading-none text-amber-300" aria-hidden="true">\u2605</div>
+                        <div class="text-sm font-bold text-amber-200 mt-1">Founding Member</div>
+                        <p id="mpPwBadgeLine" class="text-xs text-slate-300 mt-1"></p>
+                        <button type="button" data-pw="share" class="mt-3 px-4 py-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-100 text-xs font-bold cursor-pointer">Share your badge</button>
+                    </div>
+                    <div class="mt-4 text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold">Your Pro benefits</div>
+                    <ul class="mt-2 space-y-2.5">${BENEFITS.map(([t, d]) => `<li class="flex gap-2.5"><svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg><div><div class="text-sm font-semibold text-slate-100">${t}</div><div class="text-xs text-slate-400">${d}</div></div></li>`).join('')}</ul>
+                    <button type="button" data-pw="manage" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
+                </div>
+                <p id="mpPwMsg" role="status" class="px-5 pt-3 text-xs text-center text-slate-300 min-h-[1rem]"></p>
+                <div class="px-5 pt-2 pb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                    <button type="button" data-pw="restore" class="underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
+                    <a href="#" data-legal="terms" class="underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
+                    <a href="#" data-legal="privacy" class="underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
+                </div>
+            </div>`;
+            document.body.appendChild(modal);
+            const plansEl = $('mpPwPlans'), fineEl = $('mpPwFine'), msgEl = $('mpPwMsg');
+            const buyBtn = modal.querySelector('[data-pw="buy"]'), restoreBtn = modal.querySelector('[data-pw="restore"]');
+            let plans = [], chosen = 0, busy = false, loadId = 0;
+
+            const setMsg = (t, bad) => { msgEl.textContent = t || ''; msgEl.classList.toggle('text-rose-300', !!bad); msgEl.classList.toggle('text-slate-300', !bad); };
+            const setBusy = (on) => { busy = on; buyBtn.disabled = on || !plans.length; restoreBtn.disabled = on; };
+            const trialDays = (p) => {
+                const i = p.product && p.product.introPrice;
+                if (!i || i.price !== 0 || !p.trialOk) return 0;
+                const n = i.periodNumberOfUnits || 1;
+                return i.periodUnit === 'WEEK' ? n * 7 : i.periodUnit === 'MONTH' ? n * 30 : i.periodUnit === 'DAY' ? n : 0;
+            };
+            const per = (p) => (p.kind === 'annual' ? 'year' : 'month');
+
+            const renderPlans = () => {
+                plansEl.textContent = '';
+                plans.forEach((p, i) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.setAttribute('role', 'radio');
+                    b.setAttribute('aria-checked', String(i === chosen));
+                    b.className = 'w-full text-left rounded-xl border px-4 py-3 flex items-center justify-between gap-3 cursor-pointer transition '
+                        + (i === chosen ? 'border-emerald-500 bg-emerald-500/10' : 'border-slate-700 bg-slate-950/50 hover:border-slate-600');
+                    const left = document.createElement('div');
+                    const t = document.createElement('div');
+                    t.className = 'text-sm font-bold text-white flex items-center gap-2';
+                    t.textContent = p.kind === 'annual' ? 'Yearly' : 'Monthly';
+                    if (p.save) {
+                        const s = document.createElement('span');
+                        s.className = 'text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                        s.textContent = 'SAVE ' + p.save + '%';
+                        t.appendChild(s);
+                    }
+                    const d = document.createElement('div');
+                    d.className = 'text-xs text-slate-400 mt-0.5';
+                    const days = trialDays(p);
+                    d.textContent = (days ? days + '-day free trial, then ' : '') + p.product.priceString + ' per ' + per(p)
+                        + (p.kind === 'annual' && p.product.pricePerMonthString ? ' (' + p.product.pricePerMonthString + '/mo)' : '');
+                    left.append(t, d);
+                    const dot = document.createElement('span');
+                    dot.className = 'w-4 h-4 rounded-full border-2 shrink-0 ' + (i === chosen ? 'border-emerald-400 bg-emerald-400' : 'border-slate-600');
+                    b.append(left, dot);
+                    b.addEventListener('click', () => { if (busy) return; chosen = i; renderPlans(); });
+                    plansEl.appendChild(b);
+                });
+                const p = plans[chosen];
+                if (!p) { fineEl.textContent = ''; buyBtn.textContent = 'Continue'; setBusy(busy); return; }
+                const days = trialDays(p), price = p.product.priceString + ' per ' + per(p);
+                buyBtn.textContent = days ? 'Start ' + days + '-day free trial' : 'Subscribe for ' + price;
+                fineEl.textContent = (days
+                    ? 'Free for ' + days + ' days, then ' + price + '. Payment is charged to your Apple ID account when the trial ends. '
+                    : price + '. Payment is charged to your Apple ID account when you confirm. ')
+                    + 'The subscription renews automatically unless you cancel at least 24 hours before the end of the current period. Manage or cancel anytime in your App Store account settings.';
+                setBusy(busy);
+            };
+
+            const showNotice = (text, retry) => {
+                plans = [];
+                plansEl.textContent = '';
+                const n = document.createElement('div');
+                n.className = 'rounded-xl border border-slate-700 bg-slate-950/50 px-4 py-3 text-xs text-slate-300 text-center';
+                n.textContent = text;
+                if (retry) {
+                    const r = document.createElement('button');
+                    r.type = 'button';
+                    r.className = 'block mx-auto mt-2 underline underline-offset-2 text-emerald-300 cursor-pointer';
+                    r.textContent = 'Try again';
+                    r.addEventListener('click', loadPlans);
+                    n.appendChild(r);
+                }
+                plansEl.appendChild(n);
+                fineEl.textContent = '';
+                buyBtn.textContent = 'Continue';
+                setBusy(busy);
+            };
+
+            async function loadPlans() {
+                if (!Pro.canBuy()) return showNotice('Pro is available in the Market Pulse app for iPhone and iPad.');
+                const id = ++loadId;
+                showNotice('Loading prices\u2026');
+                const o = await Pro.offerings();
+                if (id !== loadId) return;
+                if (!o) return showNotice('Prices couldn\u2019t load. Check your connection and try again.', true);
+                const list = [];
+                if (o.annual) list.push({ kind: 'annual', pkg: o.annual, product: o.annual.product });
+                if (o.monthly) list.push({ kind: 'monthly', pkg: o.monthly, product: o.monthly.product });
+                const elig = await Pro.trialEligible(list.map(p => p.product.identifier));
+                if (id !== loadId) return;
+                list.forEach(p => { p.trialOk = elig[p.product.identifier] !== false; });
+                if (o.annual && o.monthly && o.monthly.product.price > 0) {
+                    const save = Math.floor(100 * (1 - o.annual.product.price / (o.monthly.product.price * 12)));
+                    if (save > 0) list[0].save = save;
+                }
+                plans = list;
+                chosen = 0;
+                renderPlans();
+            }
+
+            const renderMember = () => {
+                const s = Pro.status();
+                const founder = Pro.isFounder();
+                $('mpPwBadge').classList.toggle('hidden', !founder);
+                if (founder) $('mpPwBadgeLine').textContent = s.since ? 'One of the first Pro members, since ' + fmtDate(s.since) + '.' : 'One of the first Pro members.';
+                $('mpPwMemberLine').textContent = s.trial
+                    ? 'Free trial' + (s.willRenew ? ', then your plan starts on ' : ' ends on ') + fmtDate(s.expires) + '.'
+                    : (s.willRenew ? 'Renews on ' : 'Ends on ') + fmtDate(s.expires) + '.';
+            };
+
+            let lastFocus = null;
+            function open(feature) {
+                lastFocus = document.activeElement;
+                const pro = Pro.subscribed(), freeUntil = Pro.earlyUntil();
+                $('mpPwOffer').classList.toggle('hidden', pro);
+                $('mpPwMember').classList.toggle('hidden', !pro);
+                $('mpPwTitle').textContent = pro ? 'You\u2019re on Pro' : freeUntil ? 'Pro is free for you' : 'Practice without limits';
+                $('mpPwReason').textContent = pro ? 'Thanks for supporting Market Pulse.'
+                    : freeUntil ? 'Thanks for playing early. Every Pro feature is free for you until ' + fmtDate(freeUntil) + '. After that you go back to the free version, and you\u2019re never charged unless you subscribe.'
+                    : (REASONS[feature] || 'Everything in Market Pulse, unlocked.');
+                $('mpPwFounder').classList.toggle('hidden', pro || !Pro.founderOpen());
+                setMsg('');
+                if (pro) renderMember(); else loadPlans();
+                modal.classList.remove('hidden');
+                modal.querySelector('[data-pw="close"]').focus();
+            }
+            const close = () => {
+                if (modal.classList.contains('hidden')) return;
+                loadId++;
+                modal.classList.add('hidden');
+                if (lastFocus && lastFocus.focus) lastFocus.focus();
+            };
+            Pro.setPaywall(open);
+            proBtn.addEventListener('click', () => { g.sound.playClick(); open(); });
+            modal.addEventListener('click', (e) => { if (e.target === modal && !busy) close(); });
+            modal.querySelector('[data-pw="close"]').addEventListener('click', () => { if (!busy) close(); });
+            // Capture phase, so an open Terms page closes first and the paywall stays put
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !busy && $('legalModal').classList.contains('hidden')) close(); }, true);
+
+            buyBtn.addEventListener('click', async () => {
+                const p = plans[chosen];
+                if (!p || busy) return;
+                setBusy(true);
+                setMsg('Connecting to the App Store\u2026');
+                try {
+                    const r = await Pro.buy(p.pkg);
+                    if (r === true) { close(); toast('Welcome to Pro. Everything is unlocked.'); }
+                    else if (r === null) setMsg('');
+                    else setMsg('Your purchase went through, but Pro hasn\u2019t switched on yet. Tap Restore Purchases.', true);
+                } catch (e) {
+                    setMsg((e && e.message) || 'Something went wrong. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            restoreBtn.addEventListener('click', async () => {
+                if (busy) return;
+                if (!Pro.canBuy()) return setMsg('Restore works in the Market Pulse app for iPhone and iPad.');
+                setBusy(true);
+                setMsg('Checking your purchases\u2026');
+                try {
+                    if (await Pro.restore()) { close(); toast('Pro restored. Welcome back.'); }
+                    else setMsg('No active Pro subscription was found for this Apple ID.');
+                } catch (e) {
+                    setMsg((e && e.message) || 'Restore didn\u2019t work. Please try again.', true);
+                }
+                setBusy(false);
+            });
+            modal.querySelector('[data-pw="share"]').addEventListener('click', async () => {
+                const text = 'I\u2019m a founding member of Market Pulse Pro \ud83d\udcc8 Practice trading with virtual money:';
+                const url = PRO_CONFIG.appStoreUrl;
+                try {
+                    if (navigator.share) { await navigator.share({ title: 'Market Pulse', text, url }); return; }
+                } catch (e) { if (e && e.name === 'AbortError') return; }
+                try { await navigator.clipboard.writeText(text + ' ' + url); toast('Copied. Paste it anywhere to share.'); }
+                catch (e) { setMsg('Sharing isn\u2019t available here.', true); }
+            });
+            modal.querySelector('[data-pw="manage"]').addEventListener('click', () => {
+                window.open(Pro.status().manageUrl || 'https://apps.apple.com/account/subscriptions', '_blank');
+            });
+
+            // ---------- Keep the app in step with Pro ----------
+            let wasPro = null;
+            const sync = () => {
+                const pro = Pro.isPro(), founder = Pro.isFounder(), freeUntil = Pro.subscribed() ? 0 : Pro.earlyUntil();
+                document.documentElement.dataset.pro = pro ? 'on' : 'locked';
+                document.documentElement.dataset.proPlan = Pro.subscribed() ? 'on' : 'off';
+                proBtn.className = founder
+                    ? 'mp-gold px-2.5 py-2 rounded-lg border border-amber-200 text-amber-950 hover:brightness-110 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    : pro
+                    ? 'px-2.5 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold font-mono transition cursor-pointer shrink-0'
+                    : 'px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-white text-xs font-bold transition cursor-pointer shrink-0';
+                proBtn.textContent = founder ? '\u2605 PRO' : pro ? 'PRO' : 'Pro';
+                if (!pro) { const go = document.createElement('span'); go.className = 'mp-go'; go.textContent = 'Go '; proBtn.prepend(go); }
+                proBtn.setAttribute('aria-label', founder ? 'Market Pulse Pro, founding member' : freeUntil ? 'Market Pulse Pro, free until ' + fmtDate(freeUntil) : pro ? 'Market Pulse Pro is active' : 'Go Pro');
+                if (freeUntil && !Pro.earlyNoticeSeen('told')) {
+                    Pro.markEarlyNotice('told');
+                    setTimeout(() => toast('Thanks for playing early! Every Pro feature is free for you until ' + fmtDate(freeUntil) + '.', 7000), 1500);
+                } else if (freeUntil && freeUntil - Date.now() < 7 * 86400000 && !Pro.earlyNoticeSeen('warned')) {
+                    Pro.markEarlyNotice('warned');
+                    setTimeout(() => toast('Your free Pro ends on ' + fmtDate(freeUntil) + '. Tap Pro to keep it.', 7000), 1500);
+                }
+                liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
+                if (wasPro === pro) return;
+                const first = wasPro === null;
+                wasPro = pro;
+                if (pro) {
+                    if (!modal.classList.contains('hidden') && !busy) open();
+                    if (first) return;
+                    g.setProTools(true);
+                    if (g.phase === 'LOCKED') g.loadNewScenario();
+                    return;
+                }
+                // Pro ended: step back to free settings
+                g.setProTools(false);
+                downgrade();
+            };
+            const downgrade = () => {
+                if (Pro.isPro()) return;
+                if (g.phase === 'ANIMATING') { setTimeout(downgrade, 1000); return; } // let a running trade finish
+                if (g.leverage > 2) { g.leverage = 1; g.updateTicketUI(); }
+                const live = String(g.marketCategory).startsWith('LIVE:');
+                if (live) { g.marketCategory = 'MIX'; sel.value = 'MIX'; }
+                if (g.difficulty === 'HARD') { g.difficulty = 'MEDIUM'; g.applyDifficultyRules(false); }
+                if (live || (g.currentScenario && g.currentScenario.difficulty === 'HARD' && g.phase === 'READY')) g.loadNewScenario();
+            };
+            Pro.onChange(sync);
+            sync();
+            Pro.init();
+        })();
+
+        // ==========================================
+        // 9. UPDATE HEADS-UP: tell players when a new version is on the App Store
+        // ==========================================
+        // Asks Apple's public lookup service (at most twice a day) for the App Store version and
+        // its release notes. Nothing about the player is sent. The web version is always current,
+        // so this runs in the iPhone and iPad app only.
+        (() => {
+            const C = window.Capacitor;
+            if (!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform())) return;
+            const LOOKUP = 'https://itunes.apple.com/lookup?id=6847442518&country=us';
+            const CHECKED = 'marketPulseUpdateChecked', SEEN = 'marketPulseUpdateSeen';
+            const newer = (a, b) => { // is version a newer than b?
+                const x = a.split('.').map(Number), y = b.split('.').map(Number);
+                for (let i = 0; i < Math.max(x.length, y.length); i++) {
+                    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+                }
+                return false;
+            };
+            const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+            const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+            const show = (version, notes) => {
+                const card = document.createElement('div');
+                card.id = 'mpUpdate';
+                card.setAttribute('role', 'dialog');
+                card.setAttribute('aria-labelledby', 'mpUpdateTitle');
+                card.className = 'fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md bg-slate-900 border border-emerald-500/40 rounded-2xl shadow-2xl p-4 animate-outcome';
+                card.innerHTML = '<div class="flex items-start gap-3">'
+                    + '<div class="w-9 h-9 shrink-0 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-lg" aria-hidden="true">\u2191</div>'
+                    + '<div class="min-w-0 flex-1"><h3 id="mpUpdateTitle" class="text-sm font-bold text-white"></h3>'
+                    + '<p class="text-xs text-slate-400 mt-0.5">A new version of Market Pulse is on the App Store.</p>'
+                    + '<p data-u="notes" class="hidden text-xs text-slate-300 mt-2 max-h-28 overflow-y-auto whitespace-pre-line leading-relaxed"></p></div></div>'
+                    + '<div class="flex justify-end gap-2 mt-3">'
+                    + '<button type="button" data-u="later" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 cursor-pointer">Later</button>'
+                    + '<button type="button" data-u="go" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 cursor-pointer">Update</button></div>';
+                card.querySelector('#mpUpdateTitle').textContent = 'Update ' + version + ' is out';
+                if (notes) {
+                    const n = card.querySelector('[data-u="notes"]');
+                    n.textContent = notes.length > 600 ? notes.slice(0, 600).replace(/\s+\S*$/, '') + '\u2026' : notes;
+                    n.classList.remove('hidden');
+                }
+                const close = () => { set(SEEN, version); card.remove(); };
+                card.querySelector('[data-u="later"]').addEventListener('click', close);
+                card.querySelector('[data-u="go"]').addEventListener('click', () => { close(); window.open(PRO_CONFIG.appStoreUrl, '_blank'); });
+                card.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 12px)'; // clear of the iPhone home bar
+                document.body.appendChild(card);
+            };
+
+            const check = async () => {
+                const last = Number(get(CHECKED)) || 0;
+                if (Math.abs(Date.now() - last) < 12 * 3600000) return;
+                let info;
+                try {
+                    const ctl = new AbortController();
+                    const timer = setTimeout(() => ctl.abort(), 8000);
+                    const res = await fetch(LOOKUP, { cache: 'no-store', signal: ctl.signal });
+                    clearTimeout(timer);
+                    if (!res.ok) return;
+                    info = ((await res.json()).results || [])[0];
+                    set(CHECKED, String(Date.now()));
+                } catch (e) { return; } // offline or blocked: try again next time
+                const version = info && String(info.version || '');
+                if (!/^\d{1,3}(\.\d{1,3}){0,3}$/.test(version) || !newer(version, APP_VERSION) || get(SEEN) === version) return;
+                // Wait until the first-launch screens and any open window are out of the way
+                const ready = () => ![...document.querySelectorAll('[role="dialog"][aria-modal="true"]')].some(d => d.getClientRects().length);
+                const notes = String(info.releaseNotes || '').trim();
+                const tryShow = (left) => { if (ready()) show(version, notes); else if (left > 0) setTimeout(() => tryShow(left - 1), 5000); };
+                tryShow(24);
+            };
+            setTimeout(check, 3000);
+        })();
         };
+        launch();
     })();
     </script>
 </body>

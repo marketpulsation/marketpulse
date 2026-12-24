@@ -1,24 +1,46 @@
-# Market Pulse – iOS app (Capacitor)
+# Market Pulse: iOS app (Capacitor)
 
-Your web app is bundled inside `www/` (no CDN calls, so it works offline).
+The whole app is `www/index.html` plus the files next to it. Everything is bundled, so practice
+charts work offline. Live crypto mode is the only part that uses the internet (Coinbase prices).
+
+## Where things are
+| Path | What it is |
+|---|---|
+| `www/index.html` | The app: page, styles and code |
+| `www/legal/` | Terms of Use and Privacy Policy. Edit them only here, then run `npm run legal:publish` |
+| `legal-1.1/` | The Terms and Privacy Policy for 1.1 (Pro, update check). Held back so the public pages match the 1.0 app. Before the 1.1 build, copy them into `www/legal/`, set the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish` |
+| `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
+| `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
+
+## Making a build
+Builds run on Codemagic with the "Market Pulse iOS (TestFlight)" workflow, set up in `codemagic.yaml`
+at the top of this repository. Start it on `main`. It installs, syncs, signs, sets the build number and
+uploads to TestFlight.
 
 ## On a Mac with Xcode
 ```bash
 npm install
-npm run sync      # rebuilds Tailwind CSS and copies www/ into the iOS project
+npm run sync      # rebuilds the CSS and copies www/ into the iOS project
 npm run open      # opens Xcode
 ```
-In Xcode: select the **App** target > Signing & Capabilities > pick your Team,
-change the Bundle Identifier (currently `com.marketpulsation.app`; also update
-`appId` in capacitor.config.json), add a 1024x1024 icon to Assets > AppIcon,
-then run on a simulator or your iPhone. Product > Archive to upload to App Store Connect.
+Run `npm run sync` again after every change to `www/`.
 
-## No Mac? Use Codemagic
-Push this folder to GitHub, connect the repo at codemagic.io, add your App Store Connect API key
-(name it MarketPulseKey), set APP_STORE_APPLE_ID in codemagic.yaml, and start the "ios-testflight" workflow.
+## Before you push
+- New Tailwind classes: `npm run build:css`
+- Changes to the Terms or Privacy Policy: `npm run legal:publish`, and bump `TERMS_VERSION` in
+  `www/index.html` if the change matters to players
+- `npm run legal:check` passes
 
-## Bitrise alternative
-bitrise.yml is included (workflow: testflight). Register the repo on Bitrise, add your App Store Connect API key, and run it.
+## Market Pulse Pro (subscription)
+Pro is an auto-renewing subscription sold through Apple, with RevenueCat checking
+purchases on its servers (`@revenuecat/purchases-capacitor`). Everything lives in
+`www/index.html`:
 
-## Editing the app
-Edit `www/index.html`, then run `npm run sync` again.
+- `PRO_CONFIG` sets the RevenueCat key, the entitlement id (`pro`) and the free limits
+  (35 charts a day, the latest 10 journal entries, the first 3 lessons).
+- While `revenueCatAppleKey` is empty there is no paywall and every feature stays
+  unlocked, so the app can ship before the store side is set up.
+- RevenueCat needs an entitlement called `pro` and a current offering with an Annual and
+  a Monthly package, each attached to an App Store subscription product.
+- Free players' daily chart count is signed like the rest of the saved data. An edited
+  counter counts as a used-up day, and winding the clock back doesn't reset it.
