@@ -79,6 +79,34 @@ workflows:
         submit_to_app_store: true
         release_type: AFTER_APPROVAL
 
+  # Creates the leaderboards at Apple. Changes nothing for players: they go live with the version they are submitted with.
+  ios-leaderboards:
+    name: Market Pulse iOS (create leaderboards)
+    max_build_duration: 10
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - name: Create the leaderboards that are missing
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs leaderboards
+
+  # Submits a build that is already at Apple (uploaded by the TestFlight workflow and tested), with its leaderboards.
+  # testedBuild in app-store/release.json must be that build's number. Only start it when the release is approved.
+  ios-submit-tested-build:
+    name: Market Pulse iOS (submit tested build with leaderboards)
+    max_build_duration: 10
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - name: Fill in the App Store version and submit it
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs prepare
+          node tools/app-store.mjs submit
+
   # A rehearsal: the same build and checks, with nothing uploaded or changed at Apple
   ios-check:
     name: Market Pulse iOS (check only, no upload)

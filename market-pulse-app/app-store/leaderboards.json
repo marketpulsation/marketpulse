@@ -1,0 +1,17 @@
+[
+  {
+    "id": "mp_day",
+    "name": "Today",
+    "days": 1
+  },
+  {
+    "id": "mp_week",
+    "name": "This week",
+    "days": 7
+  },
+  {
+    "id": "mp_month",
+    "name": "This month",
+    "days": 30
+  }
+]
