@@ -66,6 +66,17 @@
         .mode-btn[aria-pressed="true"] { color: #6ee7b7; background: rgba(16, 185, 129, .15); border-color: rgba(16, 185, 129, .4); }
         .mode-btn[data-mode="zero"][aria-pressed="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
 
+        .mode-btn { white-space: nowrap; }
+        #modeRow:not(:has(> :not(.hidden))) { display: none; }
+        #btnRank { flex: none; padding: 0 12px; border: 1px solid rgba(245, 158, 11, .4); border-radius: 8px; background: rgba(245, 158, 11, .15); color: #fcd34d; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+        #btnRank.hidden { display: none; }
+        @media (max-width: 374px) { .mode-btn { padding-left: 4px; padding-right: 4px; font-size: 11px; } #btnRank { padding: 0 8px; font-size: 11px; } }
+        .rank-tab { flex: 1 1 0; padding: 6px 4px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; color: #94a3b8; cursor: pointer; white-space: nowrap; }
+        .rank-tab[aria-selected="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
+        .rank-row { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid #1e293b; background: rgba(2, 6, 23, .6); font-size: 13px; }
+        .rank-row.me { border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .12); }
+        .rank-row > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
         #btnSkipSetup:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-long:disabled, .btn-short:disabled {
             opacity: 0.45;
@@ -338,9 +349,12 @@
         <section class="lg:col-span-8 flex flex-col gap-3">
             
             <!-- Mode switch: the main account, or the separate Start from zero account -->
-            <div id="modeSwitch" class="hidden flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
+            <div id="modeRow" class="flex items-stretch gap-2">
+            <div id="modeSwitch" class="hidden flex-1 flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
                 <button type="button" data-mode="standard" class="mode-btn" aria-pressed="true">Main account</button>
                 <button type="button" data-mode="zero" class="mode-btn" aria-pressed="false">Start from zero</button>
+            </div>
+            <button type="button" id="btnRank" class="hidden" aria-label="Leaderboard"><span aria-hidden="true">🏆</span> Ranks</button>
             </div>
 
             <!-- Chart Header Toolbar -->
@@ -830,7 +844,8 @@
             startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
             dailyChallenge: true,
             priceTargets: true,    // Target tool on the live charts
-            moreAchievements: true // 100 achievements in 16 families. Off: the ten from 1.0
+            moreAchievements: true, // 100 achievements in 16 families. Off: the ten from 1.0
+            leaderboard: true       // Game Center lists, iPhone and iPad app only
         };
 
         const PRO_CONFIG = {
@@ -1078,6 +1093,101 @@
         })();
 
         const NOTE = { A4: 440, Bb3: 233.08, B5: 987.77, C5: 523.25, D6: 1174.66, E5: 659.25, Eb4: 311.13, G5: 783.99, G6: 1567.98 };
+
+        // ==========================================
+        // LEADERBOARD SCORES (Game Center)
+        // ==========================================
+        // Everyone is scored as if they had $10,000: a trade that makes 2% of the player's account adds
+        // $200, whatever its size. Only the first 20 trades a day count, wins and losses alike.
+        // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
+        // changing the clock, going offline or reinstalling can't wipe out a bad run.
+        const Rank = (() => {
+            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20;
+            const BOARDS = [['day', 'mp_day', 'Today'], ['week', 'mp_week', 'This week'], ['month', 'mp_month', 'This month']];
+            const plugin = () => (FEATURES.leaderboard && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter) || null;
+            const num = (v) => (Number.isFinite(v) ? v : 0);
+            const fresh = () => ({ joined: false, player: '', queue: [], periods: {} });
+            const read = () => {
+                const v = SecureStore.get(KEY), out = fresh();
+                if (!v || typeof v !== 'object') return out;
+                out.joined = v.joined === true;
+                out.player = typeof v.player === 'string' ? v.player : '';
+                out.queue = (Array.isArray(v.queue) ? v.queue : []).filter(Number.isFinite).slice(0, DAILY_TRADES);
+                BOARDS.forEach(([k]) => {
+                    const p = v.periods && v.periods[k];
+                    if (p && Number.isFinite(p.start)) out.periods[k] = { start: p.start, score: num(p.score), trades: num(p.trades), sent: num(p.sent) };
+                });
+                return out;
+            };
+            let s = read(), signedIn = false, running = null, again = false;
+            const save = () => SecureStore.set(KEY, s);
+
+            // A finished trade waits in the queue until Apple confirms which day it belongs to
+            const record = (share) => {
+                if (!s.joined || !plugin() || !Number.isFinite(share)) return;
+                if (s.queue.length < DAILY_TRADES) s.queue.push(Math.max(-1, Math.min(5, share)));
+                save();
+                sync();
+            };
+
+            const run = async () => {
+                const gc = plugin(), who = await gc.signIn();
+                signedIn = !!who.signedIn;
+                if (!signedIn) return false;
+                if (s.player && s.player !== who.player) { s.periods = {}; s.queue = []; } // another Game Center account
+                s.player = who.player;
+                const { boards } = await gc.boards({ ids: BOARDS.map(b => b[1]) });
+                BOARDS.forEach(([k, id]) => {
+                    const b = boards.find(x => x.id === id);
+                    if (!b) return;
+                    let p = s.periods[k];
+                    if (!p || p.start !== b.start) p = s.periods[k] = { start: b.start, score: 0, trades: 0, sent: 0 };
+                    // Apple has counted more trades than this phone: a reinstall, or another device
+                    if (num(b.trades) > p.trades) { p.score = num(b.score); p.trades = p.sent = b.trades; }
+                });
+                const day = s.periods.day;
+                if (day) {
+                    s.queue.forEach(share => {
+                        if (day.trades >= DAILY_TRADES) return;
+                        BOARDS.forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += share * STAKE; p.trades += 1; } });
+                    });
+                    s.queue = [];
+                }
+                save();
+                const open = BOARDS.filter(([k, id]) => s.periods[k] && s.periods[k].sent !== s.periods[k].trades && boards.some(b => b.id === id));
+                if (open.length) {
+                    const sending = open.map(([k, id]) => ({ k, start: s.periods[k].start, id, score: Math.round(s.periods[k].score), trades: s.periods[k].trades }));
+                    await gc.submit({ scores: sending.map(({ id, score, trades }) => ({ id, score, trades })) });
+                    sending.forEach(x => { const p = s.periods[x.k]; if (p && p.start === x.start) p.sent = x.trades; });
+                    save();
+                }
+                return true;
+            };
+            // One at a time. A trade that finishes meanwhile is picked up by one more round.
+            const sync = () => {
+                if (!s.joined || !plugin()) return Promise.resolve(false);
+                if (running) { again = true; return running; }
+                running = (async () => {
+                    let ok = false;
+                    do { again = false; try { ok = await run(); } catch (e) { ok = false; } } while (again);
+                    return ok;
+                })().finally(() => { running = null; });
+                return running;
+            };
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+
+            return {
+                BOARDS, DAILY_TRADES,
+                available: () => !!plugin(),
+                joined: () => s.joined,
+                signedIn: () => signedIn,
+                tradesToday: () => Math.min(DAILY_TRADES, (s.periods.day ? s.periods.day.trades : 0) + s.queue.length),
+                join() { s.joined = true; save(); return sync(); },
+                leave() { s.joined = false; s.queue = []; save(); },
+                entries: (id) => plugin().entries({ id, count: 25 }),
+                record, sync
+            };
+        })();
 
         // Background music: a slow loop of soft chords with the odd quiet bell note on top,
         // made on the fly so it adds no audio files. Notes are MIDI numbers.
@@ -3415,6 +3525,7 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
+                Rank.record(r.pnl / pre.balance);
                 const live = / \(live\)$/.test(String(t.symbol || ''));
                 this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl, fromZero: this.mode === 'zero' });
                 this.saveAccount();
@@ -3825,6 +3936,7 @@
                     difficulty, symbol: asset.symbol, patternName: pattern.name
                 });
                 const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
+                Rank.record(pnl / this.balance); // before the balance changes
                 this.applyAccountState(r.next);
                 if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
@@ -5297,6 +5409,92 @@
             Pro.onChange(sync);
             sync();
             Pro.init();
+        })();
+
+        // ==========================================
+        // LEADERBOARD WINDOW (iPhone and iPad app only)
+        // ==========================================
+        (() => {
+            if (!Rank.available()) return;
+            const btn = document.getElementById('btnRank');
+            btn.classList.remove('hidden');
+            const modal = document.createElement('div');
+            modal.id = 'rankModal';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Leaderboard');
+            modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
+                <div class="p-5 pb-3 flex items-start justify-between gap-3">
+                    <div><h3 class="text-lg font-bold text-white">Leaderboard</h3><p class="text-xs text-slate-400 mt-0.5">Who made the most practice money</p></div>
+                    <button data-r="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
+                </div>
+                <div class="px-5"><div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="tablist">${Rank.BOARDS.map(([k, , name]) => `<button type="button" role="tab" class="rank-tab" data-board="${k}">${name}</button>`).join('')}</div></div>
+                <div data-r="body" class="p-5 overflow-y-auto space-y-2" aria-live="polite"></div>
+                <div class="px-5 py-4 border-t border-slate-800 text-xs text-slate-400 leading-relaxed">
+                    <p>Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ${Rank.DAILY_TRADES} trades a day count.</p>
+                    <p data-r="count" class="mt-1 font-semibold text-slate-300"></p>
+                    <p class="mt-1">Practice money only. There are no prizes.</p>
+                    <button data-r="leave" type="button" class="hidden mt-2 underline text-slate-500 hover:text-slate-300 cursor-pointer">Stop taking part</button>
+                </div></div>`;
+            document.body.appendChild(modal);
+            const part = (n) => modal.querySelector('[data-r="' + n + '"]'), body = part('body');
+            const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+            const money = (v) => (v < 0 ? '-$' : '+$') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 });
+            let board = 'week', turn = 0;
+
+            const say = (text, button, onClick) => {
+                body.replaceChildren(el('p', 'text-sm text-slate-300 text-center py-4 leading-relaxed', text));
+                if (!button) return;
+                const b = el('button', 'w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm cursor-pointer', button);
+                b.type = 'button';
+                b.addEventListener('click', onClick);
+                body.append(b);
+            };
+            const row = (e) => {
+                const d = el('div', 'rank-row' + (e.me ? ' me' : ''), '');
+                d.append(el('span', 'font-mono font-bold ' + (e.rank <= 3 ? 'text-amber-400' : 'text-slate-400'), '#' + e.rank),
+                    el('span', 'font-semibold text-slate-200', e.me ? e.name + ' (you)' : e.name),
+                    el('span', 'font-mono font-bold ' + (e.score < 0 ? 'text-rose-400' : 'text-emerald-400'), money(e.score)));
+                return d;
+            };
+            const show = async () => {
+                const mine = ++turn, stale = () => mine !== turn;
+                modal.querySelectorAll('.rank-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.board === board)));
+                part('leave').classList.toggle('hidden', !Rank.joined());
+                part('count').textContent = '';
+                if (!Rank.joined()) {
+                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. Only trades you make after joining count.', 'Join with Game Center', () => { Rank.join(); show(); });
+                    return;
+                }
+                say('Loading\u2026');
+                const ok = await Rank.sync();
+                if (stale()) return;
+                if (!Rank.signedIn()) {
+                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Your trades are saved and count when you\u2019re back online.'
+                        : 'You\u2019re not signed in to Game Center. On your iPhone or iPad, open Settings, tap Game Center and sign in. Then open Market Pulse again.', 'Try again', show);
+                    return;
+                }
+                const left = Rank.tradesToday();
+                part('count').textContent = left >= Rank.DAILY_TRADES ? 'All ' + Rank.DAILY_TRADES + ' of today\u2019s trades are in. More count tomorrow.' : left + ' of ' + Rank.DAILY_TRADES + ' trades counted today.';
+                try {
+                    const r = await Rank.entries(Rank.BOARDS.find(b => b[0] === board)[1]);
+                    if (stale()) return;
+                    if (!r.entries.length) return say('No scores yet. Make a trade to be the first.');
+                    body.replaceChildren(...r.entries.map(row));
+                    if (r.mine && !r.entries.some(e => e.me)) body.append(el('p', 'text-center text-slate-500 text-xs', '\u2022 \u2022 \u2022'), row(r.mine));
+                } catch (e) {
+                    if (!stale()) say('The leaderboard couldn\u2019t load. Check your connection.', 'Try again', show);
+                }
+            };
+            const close = () => { turn++; modal.classList.add('hidden'); };
+            btn.addEventListener('click', () => { game.sound.playClick(); modal.classList.remove('hidden'); show(); });
+            modal.addEventListener('click', (e) => {
+                const t = e.target.closest('.rank-tab');
+                if (t) { game.sound.playClick(); board = t.dataset.board; show(); }
+                if (e.target === modal || e.target === part('close')) close();
+                if (e.target === part('leave')) { Rank.leave(); show(); }
+            });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+            Rank.sync();
         })();
 
         // ==========================================
