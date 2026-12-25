@@ -62,6 +62,7 @@
             transform: translateY(1px);
         }
 
+        #btnSkipSetup:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-long:disabled, .btn-short:disabled {
             opacity: 0.45;
             cursor: not-allowed;
@@ -1381,7 +1382,7 @@
             seedLifetime(balance, start) {
                 if (this.stats.lifetimeSeeded) return;
                 this.stats.lifetimeSeeded = true;
-                this.stats.lifetimeSince = this.stats.lifetimeSince || new Date().toISOString().slice(0, 10);
+                this.stats.lifetimeSince = this.stats.lifetimeSince || MarketPulseGame.today();
                 const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
                 if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
                 this.save();
@@ -1422,7 +1423,7 @@
                 // A trade can't win or lose more than the whole account, so anything bigger is bad data
                 if (Number.isFinite(pnl) && Math.abs(pnl) < 1e9) {
                     if (pnl > 0) this.stats.lifetimeEarned += pnl; else this.stats.lifetimeLost -= pnl;
-                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = new Date().toISOString().slice(0, 10);
+                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = MarketPulseGame.today();
                 }
                 if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
                 const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -2206,7 +2207,8 @@
                     if (this.tool === 'target') {
                         // A target starts at the newest candle and is judged on the candles that come after it
                         const last = this.candles.length - 1;
-                        this.draft = { type: 'target', a: { idx: last, price: p.price }, base: this.candles[last].close };
+                        const c = this.candles[last];
+                        this.draft = { type: 'target', a: { idx: last, price: p.price }, base: c.close, time: c.time, high: c.high, low: c.low, after: this.targetsFinal };
                         try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                         this.render();
                         return;
@@ -2237,9 +2239,21 @@
             }
 
             judgeTarget(d) {
-                const up = d.a.price >= d.base;
-                const hit = this.candles.slice(d.a.idx + 1).some(c => (up ? c.high >= d.a.price : c.low <= d.a.price));
-                return { price: d.a.price, pct: (d.a.price - d.base) / d.base * 100, hit, missed: !hit && this.targetsFinal && this.candles.length - 1 > d.a.idx };
+                const up = d.a.price >= d.base, live = d.time !== undefined;
+                const reached = (c) => (up ? c.high >= d.a.price : c.low <= d.a.price);
+                // Live charts slide along, so the starting candle is found by its time. It can also still
+                // be moving, so a new high or low on it counts.
+                const from = live ? this.candles.findIndex(c => c.time === d.time) : d.a.idx;
+                const first = this.candles[from];
+                const hit = this.candles.slice(from + 1).some(reached)
+                    || (live && !!first && (up ? first.high > d.high : first.low < d.low) && reached(first));
+                const missed = !hit && this.targetsFinal && !d.after && (live || this.candles.length - 1 > from);
+                return { price: d.a.price, pct: (d.a.price - d.base) / d.base * 100, hit, missed, from: Math.max(0, from) };
+            }
+
+            clearTargets() {
+                this.drawings = this.drawings.filter(d => d.type !== 'target');
+                this.targetsFinal = false;
             }
 
             targetResults() { return this.drawings.filter(d => d.type === 'target').map(d => this.judgeTarget(d)); }
@@ -2636,11 +2650,11 @@
                         });
                     } else if (d.type === 'target') {
                         // Hit once any later candle trades through the price; missed once the trade is over
-                        const { hit, missed, pct } = this.judgeTarget(d);
+                        const { hit, missed, pct, from } = this.judgeTarget(d), sx = indexToX(from);
                         const col = hit ? '#34d399' : missed ? '#fb7185' : '#38bdf8';
                         ctx.strokeStyle = col; ctx.setLineDash(hit ? [] : [5, 4]); ctx.globalAlpha = missed ? 0.75 : 1;
-                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(rightX, ay); ctx.stroke();
-                        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ax, ay, 3, 0, 6.3); ctx.fill();
+                        ctx.beginPath(); ctx.moveTo(sx, ay); ctx.lineTo(rightX, ay); ctx.stroke();
+                        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx, ay, 3, 0, 6.3); ctx.fill();
                         const txt = (hit ? 'Target hit ' : missed ? 'Missed ' : 'Target ') + this.formatPrice(d.a.price) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%)';
                         ctx.font = 'bold 9px "JetBrains Mono", monospace';
                         const tw = ctx.measureText(txt).width + 8, tx = Math.max(padLeft, rightX - tw - 2), ty = ay < padTop + 40 ? ay + 4 : ay - 16; // below the line near the top, clear of the EMA/SMA legend
@@ -2775,11 +2789,17 @@
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
                 this.loadNewScenario();
-                // A from-zero player who ran out can pick up tomorrow's salary without restarting the app
+                // iPhones keep the app open overnight, so coming back on a new day pays the salary and
+                // swaps in the new daily chart without a restart
                 document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible' && this.phase === 'DEPLETED' && this.mode === 'zero'
-                        && MarketPulseGame.today() > this.salaryDay && document.getElementById('customModal').classList.contains('hidden')) this.loadNewScenario();
-                    if (document.visibilityState === 'visible' && this.phase === 'DONE' && this.currentScenario && this.currentScenario.daily < MarketPulseGame.today()) this.loadNewScenario();
+                    if (document.visibilityState !== 'visible' || this.phase === 'ANIMATING') return;
+                    if (this.phase === 'DEPLETED') {
+                        if (this.mode === 'zero' && MarketPulseGame.today() > this.salaryDay
+                            && document.getElementById('customModal').classList.contains('hidden')) this.loadNewScenario();
+                        return;
+                    }
+                    this.paySalary();
+                    if ((this.phase === 'READY' || this.phase === 'DONE') && this.dailyIsOld()) this.loadNewScenario();
                 });
             }
 
@@ -2805,9 +2825,9 @@
                     }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
-                    if (this.marketCategory !== 'DAILY') this.hideDaily();
                     // Mid-trade, the new market starts with the next chart
                     if (this.phase !== 'ANIMATING') {
+                        if (this.marketCategory !== 'DAILY') this.hideDaily();
                         this.loadNewScenario();
                     }
                 });
@@ -3348,6 +3368,7 @@
                 this.balance += MarketPulseGame.SALARY;
                 this.zeroBest = Math.max(this.zeroBest, this.balance);
                 this.updateHUD(); // saves the account
+                this.updateTicketUI(); // position sizes are a share of the new balance
                 this.notice('Daily salary: +$' + MarketPulseGame.SALARY + ' added to your from-zero account.');
             }
 
@@ -3571,9 +3592,15 @@
                 document.getElementById('chartDiffBadge').classList.remove('hidden');
             }
 
+            // The chart on screen belongs to an earlier day
+            dailyIsOld() { return !!(this.currentScenario && this.currentScenario.daily && this.currentScenario.daily < MarketPulseGame.today()); }
+
             leaveDaily() {
-                this.marketCategory = 'MIX';
-                document.getElementById('marketSelector').value = 'MIX';
+                // Keep a market the player picked while the daily chart was playing out
+                if (this.marketCategory === 'DAILY') {
+                    this.marketCategory = 'MIX';
+                    document.getElementById('marketSelector').value = 'MIX';
+                }
                 this.hideDaily();
                 this.loadNewScenario();
             }
@@ -3589,6 +3616,12 @@
 
             executeTrade(direction) {
                 if (this.phase !== 'READY' || !this.currentScenario) return;
+                // Midnight passed with yesterday's chart on screen: bring up today's instead of trading the old one
+                if (this.dailyIsOld()) {
+                    this.loadNewScenario();
+                    this.notice('It\u2019s a new day, so here\u2019s today\u2019s chart.');
+                    return;
+                }
                 // Already played in another window: show the done card instead
                 if (this.currentScenario.daily && this.readDaily().last >= this.currentScenario.daily) return this.loadNewScenario();
                 this.phase = 'ANIMATING';
@@ -4588,7 +4621,8 @@
                     g.clearPendingTrade();
                 }
                 g.phase = 'READY';
-                if (g.balance < 10) return origLoad(); // shows the refill dialog
+                g.paySalary();
+                if (g.outOfMoney()) return origLoad(); // shows the refill dialog
                 $('outcomeOverlay').classList.add('hidden');
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(x => $(x).disabled = false);
                 $('chartTicker').textContent = item ? item[3] : id;
@@ -4598,6 +4632,7 @@
                 $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
                 if (changed) $('hintRsiBadge').textContent = 'RSI(14): --';
                 g.chart.currency = '$';
+                g.chart.clearTargets(); // the last trade's targets are settled
                 g.hintUsedThisRound = false;
                 g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
                 g.chart.resize();
