@@ -183,7 +183,14 @@
         /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
         @media (max-width: 639px) {
             .mp-rank, .mp-go { display: none; }
-            #mpProBtn { padding-left: 9px; padding-right: 9px; }
+            /* The Pro button needs the room, so the row gets tighter once Pro is on */
+            html[data-pro] #hudBar > div:last-child, html[data-pro] #hudBar > div:last-child > div { gap: 5px; }
+            html[data-pro] #hudBar > div:last-child button { padding-left: 7px; padding-right: 7px; }
+        }
+        @media (max-width: 374px) {
+            #hudBar > div:last-child, #hudBar > div:last-child > div { gap: 4px !important; }
+            #hudBar > div:last-child button { padding-left: 5px !important; padding-right: 5px !important; font-size: 11px; }
+            #btnAchievements > svg { display: none; }
         }
     </style>
 </head>
@@ -785,13 +792,13 @@
         // project, so the update heads-up knows when the App Store has something newer.
         const APP_VERSION = '1.0.1';
 
-        // Finished features that wait for a later update. While one is false, players have no way in
-        // to it, and anything already saved for it is kept.
+        // Switches for finished features. Turn one off to hold it back for a later update: players then
+        // have no way in to it, and anything already saved for it is kept.
         const FEATURES = {
-            startFromZero: false,   // $100 start and the $20 daily salary
-            dailyChallenge: false,
-            priceTargets: false,
-            moreAchievements: false // 100 achievements in 16 families, instead of the ten from 1.0
+            startFromZero: true,   // $100 start and the $20 daily salary
+            dailyChallenge: true,
+            priceTargets: true,
+            moreAchievements: true // 100 achievements in 16 families. Off: the ten from 1.0
         };
 
         const PRO_CONFIG = {
