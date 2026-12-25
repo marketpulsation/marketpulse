@@ -1099,33 +1099,44 @@
         // ==========================================
         // Everyone is scored as if they had $10,000: a trade that makes 2% of the player's account adds
         // $200, whatever its size. Only the first 20 trades a day count, wins and losses alike.
+        // Whether a trade counts is decided when it opens, never when its result is known. Practice charts
+        // only: a Daily Challenge can be known in advance, and a live trade can be waited out elsewhere.
         // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
-        // changing the clock, going offline or reinstalling can't wipe out a bad run.
+        // changing the clock, leaving or reinstalling can't wipe out a bad run.
         const Rank = (() => {
-            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20;
+            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20, MAX_UNSENT = 3;
             const BOARDS = [['day', 'mp_day', 'Today'], ['week', 'mp_week', 'This week'], ['month', 'mp_month', 'This month']];
             const plugin = () => (FEATURES.leaderboard && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter) || null;
             const num = (v) => (Number.isFinite(v) ? v : 0);
-            const fresh = () => ({ joined: false, player: '', queue: [], periods: {} });
+            const fresh = () => ({ joined: false, player: '', queue: [], others: {}, periods: {} });
             const read = () => {
                 const v = SecureStore.get(KEY), out = fresh();
                 if (!v || typeof v !== 'object') return out;
                 out.joined = v.joined === true;
                 out.player = typeof v.player === 'string' ? v.player : '';
-                out.queue = (Array.isArray(v.queue) ? v.queue : []).filter(Number.isFinite).slice(0, DAILY_TRADES);
+                const list = (q) => (Array.isArray(q) ? q : []).filter(Number.isFinite).slice(0, MAX_UNSENT);
+                out.queue = list(v.queue);
+                Object.entries(v.others || {}).forEach(([k, q]) => { out.others[k] = list(q); });
                 BOARDS.forEach(([k]) => {
                     const p = v.periods && v.periods[k];
                     if (p && Number.isFinite(p.start)) out.periods[k] = { start: p.start, score: num(p.score), trades: num(p.trades), sent: num(p.sent) };
                 });
                 return out;
             };
-            let s = read(), signedIn = false, running = null, again = false;
+            let s = read(), signedIn = false, reached = false, running = null, again = false;
             const save = () => SecureStore.set(KEY, s);
 
-            // A finished trade waits in the queue until Apple confirms which day it belongs to
+            // Asked when a trade opens. Offline trades don't count: their losses could be deleted with the app.
+            const counts = () => {
+                if (!s.joined || !plugin()) return false;
+                if (!reached) sync(); // try again for the next trade
+                return reached && navigator.onLine !== false && s.queue.length < MAX_UNSENT;
+            };
+            // For a trade that counted when it opened, even if the player has left since. It waits in the
+            // queue until Apple confirms which day it belongs to.
             const record = (share) => {
-                if (!s.joined || !plugin() || !Number.isFinite(share)) return;
-                if (s.queue.length < DAILY_TRADES) s.queue.push(Math.max(-1, Math.min(5, share)));
+                if (!plugin() || !Number.isFinite(share)) return;
+                if (s.queue.length < MAX_UNSENT) s.queue.push(Math.max(-1, Math.min(5, share)));
                 save();
                 sync();
             };
@@ -1134,7 +1145,12 @@
                 const gc = plugin(), who = await gc.signIn();
                 signedIn = !!who.signedIn;
                 if (!signedIn) return false;
-                if (s.player && s.player !== who.player) { s.periods = {}; s.queue = []; } // another Game Center account
+                if (s.player && s.player !== who.player) { // another Game Center account: each keeps its own unsent trades
+                    s.others[s.player] = s.queue;
+                    s.queue = s.others[who.player] || [];
+                    delete s.others[who.player];
+                    s.periods = {};
+                }
                 s.player = who.player;
                 const { boards } = await gc.boards({ ids: BOARDS.map(b => b[1]) });
                 BOARDS.forEach(([k, id]) => {
@@ -1169,12 +1185,13 @@
                 if (running) { again = true; return running; }
                 running = (async () => {
                     let ok = false;
-                    do { again = false; try { ok = await run(); } catch (e) { ok = false; } } while (again);
+                    do { again = false; try { ok = await run(); } catch (e) { ok = false; } reached = ok; } while (again);
                     return ok;
                 })().finally(() => { running = null; });
                 return running;
             };
             document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+            window.addEventListener('online', sync);
 
             return {
                 BOARDS, DAILY_TRADES,
@@ -1183,9 +1200,9 @@
                 signedIn: () => signedIn,
                 tradesToday: () => Math.min(DAILY_TRADES, (s.periods.day ? s.periods.day.trades : 0) + s.queue.length),
                 join() { s.joined = true; save(); return sync(); },
-                leave() { s.joined = false; s.queue = []; save(); },
+                leave() { s.joined = false; save(); }, // unsent trades stay, and are sent if the player joins again
                 entries: (id) => plugin().entries({ id, count: 25 }),
-                record, sync
+                counts, record, sync
             };
         })();
 
@@ -3525,7 +3542,7 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
-                Rank.record(r.pnl / pre.balance);
+                if (t.ranked === true) Rank.record(r.pnl / pre.balance);
                 const live = / \(live\)$/.test(String(t.symbol || ''));
                 this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl, fromZero: this.mode === 'zero' });
                 this.saveAccount();
@@ -3883,8 +3900,10 @@
                 const finalClose = futureCandles[futureCandles.length - 1].close;
                 const trade = {
                     direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
-                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name
+                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name,
+                    ranked: !this.currentScenario.daily && Rank.counts()
                 };
+                this.ranked = trade.ranked;
                 const pre = this.beginTrade(trade, finalClose);
                 if (this.currentScenario.daily) this.recordDaily(this.currentScenario.daily, MarketPulseGame.settle(pre, trade), direction);
 
@@ -3936,7 +3955,8 @@
                     difficulty, symbol: asset.symbol, patternName: pattern.name
                 });
                 const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
-                Rank.record(pnl / this.balance); // before the balance changes
+                if (this.ranked) Rank.record(pnl / this.balance); // before the balance changes
+                this.ranked = false;
                 this.applyAccountState(r.next);
                 if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
@@ -5430,7 +5450,7 @@
                 <div class="px-5"><div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="tablist">${Rank.BOARDS.map(([k, , name]) => `<button type="button" role="tab" class="rank-tab" data-board="${k}">${name}</button>`).join('')}</div></div>
                 <div data-r="body" class="p-5 overflow-y-auto space-y-2" aria-live="polite"></div>
                 <div class="px-5 py-4 border-t border-slate-800 text-xs text-slate-400 leading-relaxed">
-                    <p>Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ${Rank.DAILY_TRADES} trades a day count.</p>
+                    <p>Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ${Rank.DAILY_TRADES} practice chart trades a day count. Live prices, the Daily Challenge and trades made offline don\u2019t.</p>
                     <p data-r="count" class="mt-1 font-semibold text-slate-300"></p>
                     <p class="mt-1">Practice money only. There are no prizes.</p>
                     <button data-r="leave" type="button" class="hidden mt-2 underline text-slate-500 hover:text-slate-300 cursor-pointer">Stop taking part</button>
@@ -5469,7 +5489,7 @@
                 const ok = await Rank.sync();
                 if (stale()) return;
                 if (!Rank.signedIn()) {
-                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Your trades are saved and count when you\u2019re back online.'
+                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Trades you make now don\u2019t count on the leaderboard.'
                         : 'You\u2019re not signed in to Game Center. On your iPhone or iPad, open Settings, tap Game Center and sign in. Then open Market Pulse again.', 'Try again', show);
                     return;
                 }
