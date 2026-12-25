@@ -1591,7 +1591,7 @@
                                 <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${done ? 'bg-amber-500/20 border border-amber-500/40' : 'bg-slate-900 border border-slate-800 grayscale'}">${f.icon}</div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
+                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro && Pro.enabled ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
                                         <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${!single ? done + ' / ' + f.items.length : allDone ? 'Unlocked' : fmt(next, prog) + ' / ' + fmt(next, next.target)}</span>
                                     </div>
                                     <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${single ? f.items[0].desc : allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
