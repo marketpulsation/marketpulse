@@ -3460,7 +3460,15 @@
             // Someone already on a from-zero run keeps it, even while the feature is switched off
             zeroAllowed() { return FEATURES.startFromZero || this.mode === 'zero'; }
 
+            // Starting over during a trade would throw away a loss before it counts
+            midTrade() {
+                if (this.phase !== 'ANIMATING') return false;
+                this.notice('Finish this trade first, then start over.');
+                return true;
+            }
+
             openStartOver() {
+                if (this.midTrade()) return;
                 if (this.mode === 'zero') {
                     this.openModal('Start this run over?',
                         'Your Start from zero account goes back to $100. Its win rate, streak and trade log are cleared. Your main account, lifetime money and achievements stay.\n\n'
@@ -3506,6 +3514,7 @@
 
             // Starts the account of the current mode again. The other mode's account isn't touched.
             resetAccount() {
+                if (this.midTrade()) return;
                 if (this.revealTimer) clearInterval(this.revealTimer);
                 this.clearPendingTrade();
                 this.clearOpenChart();
@@ -4513,7 +4522,9 @@
             // Remove the stock-price key that older versions saved on this device
             try { localStorage.removeItem('mpFinnhubKey'); } catch (e) {}
 
-            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, msgAt: 0, savedAt: 0, loaded: null, trade: null, clock: null, watch: null, raf: 0 };
+            const S = { on: false, kind: null, id: null, label: '', candles: [], ws: null, retry: 0, retryTimer: null, gen: 0, last: null, lastAt: 0, msgAt: 0, savedAt: 0, loaded: null, trade: null, clock: null, watch: null, raf: 0, offset: 0 };
+            // Trades are timed by the price feed's clock, so changing the phone's clock can't move their end
+            const now = () => Date.now() + S.offset;
             // Trades only open or close on a price from the live feed in the last few seconds,
             // never on an old price while the feed is reconnecting
             const FRESH_MS = 8000;
@@ -4596,7 +4607,12 @@
                 } catch (e) { if (gen === S.gen) return fail(); }
                 openSocket(gen, 'wss://ws-feed.exchange.coinbase.com',
                     () => ({ type: 'subscribe', product_ids: [S.id], channels: ['ticker'] }),
-                    (m) => { if (m.type === 'ticker' && m.product_id === S.id) tick(+m.price, Date.parse(m.time) || Date.now(), +m.last_size || 0); });
+                    (m) => {
+                        if (m.type !== 'ticker' || m.product_id !== S.id) return;
+                        const at = Date.parse(m.time);
+                        if (at) S.offset = at - Date.now();
+                        tick(+m.price, now(), +m.last_size || 0);
+                    });
             };
 
             const openSocket = (gen, url, sub, onMsg) => {
@@ -4653,7 +4669,7 @@
             };
             const updateTradeUI = () => {
                 const t = S.trade; if (!t) return;
-                const left = Math.max(0, t.endsAt - Date.now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
+                const left = Math.max(0, t.endsAt - now()), m = Math.floor(left / 60000), s = Math.floor(left / 1000) % 60;
                 $('horizonLabel').textContent = left > 0 ? 'Closes in ' + m + ':' + String(s).padStart(2, '0') : 'Closing...';
                 if (left <= 0 && lateCandle(t)) return finish();
                 if (!fresh()) { closeBtn.textContent = 'Waiting for the live price...'; closeBtn.disabled = true; return; }
@@ -4672,7 +4688,7 @@
                 g.phase = 'ANIMATING';
                 g.sound.playClick();
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(id => $(id).disabled = true);
-                S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: Date.now() + HORIZON_MIN * 60000 };
+                S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: now() + HORIZON_MIN * 60000 };
                 S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
                 S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
                 closeBtn.classList.remove('hidden');
@@ -4683,14 +4699,14 @@
             };
 
             // If the app was asleep when time ran out, the price from that minute is used
-            const lateCandle = (t) => Date.now() - t.endsAt > 60000 && S.candles.find(x => x.time === bucket(t.endsAt));
+            const lateCandle = (t) => now() - t.endsAt > 60000 && S.candles.find(x => x.time === bucket(t.endsAt) && x.time >= t.at);
             const finish = () => {
                 const t = S.trade; if (!t) return;
                 const late = lateCandle(t);
                 if (!late && !fresh()) return; // wait for a real price
                 clearInterval(S.clock); S.clock = null;
                 closeBtn.classList.add('hidden');
-                const exit = late ? late.close : S.last, move = (exit - t.entry) / t.entry * 100, mins = Math.max(1, Math.round((Math.min(Date.now(), t.endsAt) - (t.endsAt - HORIZON_MIN * 60000)) / 60000));
+                const exit = late ? late.close : S.last, move = (exit - t.entry) / t.entry * 100, mins = Math.max(1, Math.round((Math.min(now(), t.endsAt) - (t.endsAt - HORIZON_MIN * 60000)) / 60000));
                 g.currentScenario = {
                     live: true,
                     asset: { symbol: S.label + ' (live)', decimals: 2 },
@@ -4717,7 +4733,7 @@
                 const changed = !S.on || S.kind !== kind || S.id !== id || !S.watch; // no watch: it was opened while out of money
                 S.on = true; S.kind = kind; S.id = id; S.label = item ? item[3].split(' / ')[0] : id;
                 if (g.revealTimer) clearInterval(g.revealTimer);
-                if (S.trade) { // only an account reset gets here mid-trade: that trade is cancelled
+                if (S.trade) { // a safety net: nothing should open a market mid-trade, but if it does, that trade is cancelled
                     clearInterval(S.clock); S.clock = null; S.trade = null;
                     closeBtn.classList.add('hidden');
                     g.clearPendingTrade();
