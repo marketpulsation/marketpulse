@@ -3,36 +3,41 @@ workflows:
     name: Market Pulse iOS (TestFlight)
     max_build_duration: 60
     instance_type: mac_mini_m2
-    integrations:
+    integrations: &integrations
       # Must match the name you give your App Store Connect API key in Codemagic
       app_store_connect: MarketPulseKey
-    environment:
+    environment: &environment
       node: 22
       xcode: latest
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.marketpulsation.app
     scripts:
-      - name: Switch bundle ID to com.marketpulsation.app
+      - &bundle
+        name: Switch bundle ID to com.marketpulsation.app
         working_directory: market-pulse-app
         script: |
           sed -i '' 's/com.marketpulse.app/com.marketpulsation.app/g' capacitor.config.json ios/App/App/capacitor.config.json ios/App/App.xcodeproj/project.pbxproj
           grep -n "com.marketpulsation.app" capacitor.config.json ios/App/App.xcodeproj/project.pbxproj
-      - name: Install dependencies and sync web app into iOS project
+      - &install
+        name: Install dependencies and sync web app into iOS project
         working_directory: market-pulse-app
         script: |
           npm install
           npm run sync
-      - name: Set up code signing
+      - &signing
+        name: Set up code signing
         working_directory: market-pulse-app/ios/App
         script: |
           xcode-project use-profiles
-      - name: Set build number
+      - &number
+        name: Set build number
         working_directory: market-pulse-app/ios/App
         script: |
           sed -i '' "s/CURRENT_PROJECT_VERSION = [0-9]*;/CURRENT_PROJECT_VERSION = $BUILD_NUMBER;/" App.xcodeproj/project.pbxproj
           grep CURRENT_PROJECT_VERSION App.xcodeproj/project.pbxproj
-      - name: Build IPA
+      - &ipa
+        name: Build IPA
         working_directory: market-pulse-app/ios/App
         script: |
           xcode-project build-ipa --project App.xcodeproj --scheme App
@@ -42,3 +47,51 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
+
+  # Builds the app, uploads it, fills in the App Store version from market-pulse-app/app-store/release.json
+  # and submits it for App Review. Only start it on main, when the release is approved.
+  ios-app-store:
+    name: Market Pulse iOS (submit to App Store)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - &version-check
+        name: Check the App Store text and version
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs check
+      - *bundle
+      - *install
+      - *signing
+      - *number
+      - *ipa
+      - name: Fill in the App Store version
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs prepare
+    artifacts:
+      - market-pulse-app/ios/App/build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_app_store: true
+        release_type: AFTER_APPROVAL
+
+  # A rehearsal: the same build and checks, with nothing uploaded or changed at Apple
+  ios-check:
+    name: Market Pulse iOS (check only, no upload)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - *version-check
+      - *bundle
+      - *install
+      - *signing
+      - *number
+      - *ipa
+    artifacts:
+      - market-pulse-app/ios/App/build/ios/ipa/*.ipa

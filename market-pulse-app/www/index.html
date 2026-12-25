@@ -62,6 +62,11 @@
             transform: translateY(1px);
         }
 
+        .mode-btn { flex: 1 1 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; color: #94a3b8; cursor: pointer; }
+        .mode-btn[aria-pressed="true"] { color: #6ee7b7; background: rgba(16, 185, 129, .15); border-color: rgba(16, 185, 129, .4); }
+        .mode-btn[data-mode="zero"][aria-pressed="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
+
+        #btnSkipSetup:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-long:disabled, .btn-short:disabled {
             opacity: 0.45;
             cursor: not-allowed;
@@ -182,7 +187,14 @@
         /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
         @media (max-width: 639px) {
             .mp-rank, .mp-go { display: none; }
-            #mpProBtn { padding-left: 9px; padding-right: 9px; }
+            /* The Pro button needs the room, so the row gets tighter once Pro is on */
+            html[data-pro] #hudBar > div:last-child, html[data-pro] #hudBar > div:last-child > div { gap: 5px; }
+            html[data-pro] #hudBar > div:last-child button { padding-left: 7px; padding-right: 7px; }
+        }
+        @media (max-width: 374px) {
+            #hudBar > div:last-child, #hudBar > div:last-child > div { gap: 4px !important; }
+            #hudBar > div:last-child button { padding-left: 5px !important; padding-right: 5px !important; font-size: 11px; }
+            #btnAchievements > svg { display: none; }
         }
     </style>
 </head>
@@ -325,6 +337,12 @@
         <!-- LEFT / CENTER: INTERACTIVE CHARTING TERMINAL (8 cols on lg) -->
         <section class="lg:col-span-8 flex flex-col gap-3">
             
+            <!-- Mode switch: the main account, or the separate Start from zero account -->
+            <div id="modeSwitch" class="hidden flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
+                <button type="button" data-mode="standard" class="mode-btn" aria-pressed="true">Main account</button>
+                <button type="button" data-mode="zero" class="mode-btn" aria-pressed="false">Start from zero</button>
+            </div>
+
             <!-- Chart Header Toolbar -->
             <div id="chartBar" class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <!-- Ticker & Live Price Info -->
@@ -618,7 +636,7 @@
                     <div>
                         <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                             Trader Achievements
-                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 100</span>
+                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 10</span>
                         </h3>
                         <p class="text-xs text-slate-400">Master price action, risk discipline, and difficulty challenges</p>
                     </div>
@@ -693,7 +711,7 @@
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
          * 1. SoundEngine: Short synthesized sounds via the Web Audio API (no audio files).
-         * 2. AchievementManager: Tracks 100 persistent achievements (16 families, in stages) in localStorage with toast alerts.
+         * 2. AchievementManager: Tracks persistent achievements (the ten from 1.0, or 100 in 16 families; see FEATURES) in localStorage with toast alerts.
          * 3. ScenarioGenerator: Generates realistic multi-regime OHLCV candlestick histories + future outcomes
          *    tailored to Easy, Medium, and Hard difficulty profiles (including Hard-mode fakeouts/stop-hunts).
          * 4. ChartRenderer: High-DPI responsive HTML5 Canvas renderer supporting Candlesticks, Line chart,
@@ -782,7 +800,16 @@
         // keeps Pro working offline, and never past the expiry date Apple reported.
         // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
         // project, so the update heads-up knows when the App Store has something newer.
-        const APP_VERSION = '1.1';
+        const APP_VERSION = '1.0.1';
+
+        // Switches for finished features. Turn one off to hold it back for a later update: players then
+        // have no way in to it, and anything already saved for it is kept.
+        const FEATURES = {
+            startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
+            dailyChallenge: true,
+            priceTargets: true,    // Target tool on the live charts
+            moreAchievements: true // 100 achievements in 16 families. Off: the ten from 1.0
+        };
 
         const PRO_CONFIG = {
             // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
@@ -798,7 +825,7 @@
             // prices for existing subscribers" in App Store Connect so founders keep theirs.
             founderUntil: '',
             // Players who had the app before Pro (1.0, builds up to lastFreeBuild) can get every Pro
-            // feature free for this many months, counted from the first time they open 1.1.
+            // feature free for this many months, counted from the first time they open 1.0.1.
             // 0 turns it off (logan, 2026-12-23: everyone starts on the same free plan).
             earlyPlayerFreeMonths: 0,
             lastFreeBuild: 19,
@@ -1275,6 +1302,26 @@
                         { id: 'note_10', title: 'Trade Reviewer', desc: 'Write notes on 10 trades.', target: 10, get: (s) => s.notesWritten }
                     ] }
                 ];
+                // While the 100 are held back, players see the ten from 1.0, worded as they were. The
+                // counters for the other 90 keep running, so nobody starts over when they arrive.
+                if (!FEATURES.moreAchievements) {
+                    const ten = [
+                        ['first_execution', 'First Execution', '🎯', 1, 'Complete your very first trade in the simulator.', (s) => s.totalTrades],
+                        ['hot_streak', 'Hot Streak', '🔥', 3, 'Win 3 consecutive trades in a row.', (s) => s.bestStreak],
+                        ['market_wizard', 'Market Wizard', '🧙‍♂️', 5, 'Achieve an extraordinary streak of 5 wins in a row.', (s) => s.bestStreak],
+                        ['disciplined_trader', 'Disciplined Trader', '🛡️', 3, 'Use "Skip Setup" 3 times to pass on marginal trades.', (s) => s.skipsCount],
+                        ['risk_manager', 'Risk Manager', '⚖️', 3, 'Win 3 trades while risking 25% or less per trade.', (s) => s.conservativeWins],
+                        ['high_roller', 'High Roller', '💎', 1, 'Win a trade using 5x leverage with 50%+ allocation.', (s) => s.highRollerWins],
+                        ['portfolio_doubler', 'Portfolio Doubler', '🚀', 20000, 'Grow your virtual equity from $10,000 to $20,000+.', (s) => Math.floor(s.peakBalance)],
+                        ['hard_survivor', 'Hard Mode Survivor', '⚔️', 3, 'Win 3 trades on Hard difficulty without hints.', (s) => s.hardWins],
+                        ['chart_technician', 'Chart Technician', '📊', 5, 'Win 5 trades purely reading price action (no Pattern Hints).', (s) => s.noHintWins],
+                        ['comeback_kid', 'Comeback Kid', '🦅', 1, 'Recover back above $10,000 after dropping below $7,500.', (s) => s.comebackAchieved ? 1 : 0]
+                    ];
+                    this.families = ten.map(([id, title, icon, target, desc, get]) => ({
+                        key: id, name: title, icon, custom: [{ id, title, desc, target, get, isCurrency: id === 'portfolio_doubler' }]
+                    }));
+                }
+
                 // One flat list, in family order
                 this.definitions = [];
                 this.families.forEach(f => {
@@ -1304,7 +1351,7 @@
                         noHintWins: 0,
                         dippedBelow7500: false,
                         comebackAchieved: false,
-                        // Added in 1.1
+                        // Added in 1.0.1
                         totalWins: 0,
                         totalLosses: 0,
                         daysPlayed: 0,
@@ -1357,6 +1404,7 @@
                 const def = this.getDefaultState();
                 // Lifetime money isn't an achievement, so it stays
                 ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
+                def.stats.seeded = true; // a reset starts from zero, so don't bring back the account's old wins
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
                 this.save();
@@ -1368,20 +1416,22 @@
                 this.evaluate();
             }
 
-            // Wins and losses weren't counted here before 1.1, so start them from the saved account
+            // Wins and losses weren't counted here before 1.0.1, so start them from the saved account
             seedFromAccount(wins, losses) {
-                if (this.stats.seeded) return;
-                this.stats.seeded = true;
-                if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
-                if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                if (!this.stats.seeded) {
+                    this.stats.seeded = true;
+                    if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
+                    if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                }
+                // Also credits, without pop-ups, any achievement an update added that was already earned
                 this.evaluate(true);
             }
 
-            // Lifetime money starts with 1.1, from the gain or loss already on the account
+            // Lifetime money starts with 1.0.1, from the gain or loss already on the account
             seedLifetime(balance, start) {
                 if (this.stats.lifetimeSeeded) return;
                 this.stats.lifetimeSeeded = true;
-                this.stats.lifetimeSince = this.stats.lifetimeSince || new Date().toISOString().slice(0, 10);
+                this.stats.lifetimeSince = this.stats.lifetimeSince || MarketPulseGame.today();
                 const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
                 if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
                 this.save();
@@ -1422,7 +1472,7 @@
                 // A trade can't win or lose more than the whole account, so anything bigger is bad data
                 if (Number.isFinite(pnl) && Math.abs(pnl) < 1e9) {
                     if (pnl > 0) this.stats.lifetimeEarned += pnl; else this.stats.lifetimeLost -= pnl;
-                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = new Date().toISOString().slice(0, 10);
+                    if (!this.stats.lifetimeSince) this.stats.lifetimeSince = MarketPulseGame.today();
                 }
                 if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
                 const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1436,7 +1486,7 @@
                 if (balance < 7500 && !event.fromZero) {
                     this.stats.dippedBelow7500 = true;
                 }
-                if (this.stats.dippedBelow7500 && balance >= 10000) {
+                if (this.stats.dippedBelow7500 && balance >= 10000 && !event.fromZero) {
                     this.stats.comebackAchieved = true;
                     this.stats.dippedBelow7500 = false;
                     this.stats.comebacks = Math.max(this.stats.comebacks, 0) + 1;
@@ -1545,6 +1595,7 @@
                     const done = f.items.filter(a => this.unlocked[a.id]).length;
                     const next = f.items.find(a => !this.unlocked[a.id]);
                     const allDone = !next;
+                    const single = f.items.length === 1; // no stages: show the achievement itself
                     const prog = next ? Math.min(next.target, next.getProgress(this.stats)) : 1;
                     const pct = next ? Math.min(100, Math.round((prog / next.target) * 100)) : 100;
                     const chips = f.items.map(a => {
@@ -1557,14 +1608,14 @@
                                 <div class="w-10 h-10 rounded-lg flex items-center justify-center text-xl shrink-0 ${done ? 'bg-amber-500/20 border border-amber-500/40' : 'bg-slate-900 border border-slate-800 grayscale'}">${f.icon}</div>
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
-                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
-                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${done} / ${f.items.length}</span>
+                                        <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro && Pro.enabled ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
+                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${!single ? done + ' / ' + f.items.length : allDone ? 'Unlocked' : fmt(next, prog) + ' / ' + fmt(next, next.target)}</span>
                                     </div>
-                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${single ? f.items[0].desc : allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
                                     <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
                                         <div class="h-full ${allDone ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
                                     </div>
-                                    <div class="flex flex-wrap gap-1 mt-2">${chips}</div>
+                                    ${single ? '' : `<div class="flex flex-wrap gap-1 mt-2">${chips}</div>`}
                                 </div>
                             </div>
                         </div>
@@ -2206,7 +2257,8 @@
                     if (this.tool === 'target') {
                         // A target starts at the newest candle and is judged on the candles that come after it
                         const last = this.candles.length - 1;
-                        this.draft = { type: 'target', a: { idx: last, price: p.price }, base: this.candles[last].close };
+                        const c = this.candles[last];
+                        this.draft = { type: 'target', a: { idx: last, price: p.price }, base: c.close, time: c.time, high: c.high, low: c.low, after: this.targetsFinal };
                         try { this.canvas.setPointerCapture(e.pointerId); } catch (err) {}
                         this.render();
                         return;
@@ -2237,9 +2289,21 @@
             }
 
             judgeTarget(d) {
-                const up = d.a.price >= d.base;
-                const hit = this.candles.slice(d.a.idx + 1).some(c => (up ? c.high >= d.a.price : c.low <= d.a.price));
-                return { price: d.a.price, pct: (d.a.price - d.base) / d.base * 100, hit, missed: !hit && this.targetsFinal && this.candles.length - 1 > d.a.idx };
+                const up = d.a.price >= d.base, live = d.time !== undefined;
+                const reached = (c) => (up ? c.high >= d.a.price : c.low <= d.a.price);
+                // Live charts slide along, so the starting candle is found by its time. It can also still
+                // be moving, so a new high or low on it counts.
+                const from = live ? this.candles.findIndex(c => c.time === d.time) : d.a.idx;
+                const first = this.candles[from];
+                const hit = this.candles.slice(from + 1).some(reached)
+                    || (live && !!first && (up ? first.high > d.high : first.low < d.low) && reached(first));
+                const missed = !hit && this.targetsFinal && !d.after && (live || this.candles.length - 1 > from);
+                return { price: d.a.price, pct: (d.a.price - d.base) / d.base * 100, hit, missed, from: Math.max(0, from) };
+            }
+
+            clearTargets() {
+                this.drawings = this.drawings.filter(d => d.type !== 'target');
+                this.targetsFinal = false;
             }
 
             targetResults() { return this.drawings.filter(d => d.type === 'target').map(d => this.judgeTarget(d)); }
@@ -2636,11 +2700,11 @@
                         });
                     } else if (d.type === 'target') {
                         // Hit once any later candle trades through the price; missed once the trade is over
-                        const { hit, missed, pct } = this.judgeTarget(d);
+                        const { hit, missed, pct, from } = this.judgeTarget(d), sx = indexToX(from);
                         const col = hit ? '#34d399' : missed ? '#fb7185' : '#38bdf8';
                         ctx.strokeStyle = col; ctx.setLineDash(hit ? [] : [5, 4]); ctx.globalAlpha = missed ? 0.75 : 1;
-                        ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(rightX, ay); ctx.stroke();
-                        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ax, ay, 3, 0, 6.3); ctx.fill();
+                        ctx.beginPath(); ctx.moveTo(sx, ay); ctx.lineTo(rightX, ay); ctx.stroke();
+                        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(sx, ay, 3, 0, 6.3); ctx.fill();
                         const txt = (hit ? 'Target hit ' : missed ? 'Missed ' : 'Target ') + this.formatPrice(d.a.price) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%)';
                         ctx.font = 'bold 9px "JetBrains Mono", monospace';
                         const tw = ctx.measureText(txt).width + 8, tx = Math.max(padLeft, rightX - tw - 2), ty = ay < padTop + 40 ? ay + 4 : ay - 16; // below the line near the top, clear of the EMA/SMA legend
@@ -2742,8 +2806,9 @@
                 this.generator = new ScenarioGenerator();
                 this.chart = new ChartRenderer('tradingCanvas');
 
-                // Account & Trading State. 'zero' mode starts from $100 instead of $10,000.
+                // Account & Trading State. 'zero' mode is its own account that starts from $100 instead of $10,000.
                 this.mode = 'standard';
+                this.parked = null;     // the other mode's account, kept while this one is played
                 this.zeroBest = 0;      // highest balance in a from-zero run
                 this.salaryDay = '';    // last day a from-zero player was paid the daily salary
                 this.initialBalance = 10000;
@@ -2775,11 +2840,17 @@
                 this.achievements.updateBadgeCount();
                 this.applyDifficultyRules(false);
                 this.loadNewScenario();
-                // A from-zero player who ran out can pick up tomorrow's salary without restarting the app
+                // iPhones keep the app open overnight, so coming back on a new day pays the salary and
+                // swaps in the new daily chart without a restart
                 document.addEventListener('visibilitychange', () => {
-                    if (document.visibilityState === 'visible' && this.phase === 'DEPLETED' && this.mode === 'zero'
-                        && MarketPulseGame.today() > this.salaryDay && document.getElementById('customModal').classList.contains('hidden')) this.loadNewScenario();
-                    if (document.visibilityState === 'visible' && this.phase === 'DONE' && this.currentScenario && this.currentScenario.daily < MarketPulseGame.today()) this.loadNewScenario();
+                    if (document.visibilityState !== 'visible' || this.phase === 'ANIMATING') return;
+                    if (this.phase === 'DEPLETED') {
+                        if (this.mode === 'zero' && MarketPulseGame.today() > this.salaryDay
+                            && document.getElementById('customModal').classList.contains('hidden')) this.loadNewScenario();
+                        return;
+                    }
+                    this.paySalary();
+                    if ((this.phase === 'READY' || this.phase === 'DONE') && this.dailyIsOld()) this.loadNewScenario();
                 });
             }
 
@@ -2797,7 +2868,10 @@
                     });
                 });
 
+                document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => this.switchMode(btn.dataset.mode)));
+
                 // Market selector
+                if (!FEATURES.dailyChallenge) document.querySelector('#marketSelector option[value="DAILY"]').remove();
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
                     if (e.target.value.startsWith('LIVE:') && !Pro.require('live')) {
                         e.target.value = this.marketCategory;
@@ -2805,9 +2879,9 @@
                     }
                     this.sound.playClick();
                     this.marketCategory = e.target.value;
-                    if (this.marketCategory !== 'DAILY') this.hideDaily();
                     // Mid-trade, the new market starts with the next chart
                     if (this.phase !== 'ANIMATING') {
+                        if (this.marketCategory !== 'DAILY') this.hideDaily();
                         this.loadNewScenario();
                     }
                 });
@@ -2912,7 +2986,7 @@
                 });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
-                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['target', 'Target'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
+                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['target', 'Target'], ['fib', 'Fib'], ['measure', 'Measure']].filter(([t]) => t !== 'target' || FEATURES.priceTargets).map(([t, name]) => mk(name, { 'data-tool': t }));
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
@@ -2929,6 +3003,14 @@
                         setTool(b.dataset.tool);
                     });
                 });
+                // Price targets belong to the live charts, so the tool only shows there
+                this.showTargetTool = (on) => {
+                    const b = toolBtns.find(x => x.dataset.tool === 'target');
+                    if (!b) return;
+                    b.classList.toggle('hidden', !on);
+                    if (!on && this.chart.tool === 'target') setTool('cursor');
+                };
+                this.showTargetTool(false);
                 // Called when Pro starts (Auto FVG on) or ends (no Pro-only tool left switched on)
                 this.setProTools = (on) => {
                     if (!on && PRO_TOOLS.includes(this.chart.tool)) setTool('cursor');
@@ -3208,7 +3290,7 @@
                 return {
                     balance: this.balance, wins: this.wins, losses: this.losses,
                     streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50),
-                    mode: this.mode, zeroBest: this.zeroBest, salaryDay: this.salaryDay
+                    mode: this.mode, zeroBest: this.zeroBest, salaryDay: this.salaryDay, parked: this.parked
                 };
             }
 
@@ -3219,6 +3301,7 @@
                 this.initialBalance = MarketPulseGame.startingBalance(this.mode);
                 this.zeroBest = Number.isFinite(a.zeroBest) ? a.zeroBest : 0;
                 this.salaryDay = typeof a.salaryDay === 'string' ? a.salaryDay : '';
+                this.parked = a.parked || null;
                 this.balance = a.balance;
                 this.wins = a.wins;
                 this.losses = a.losses;
@@ -3237,7 +3320,15 @@
                 out.salaryDay = typeof a.salaryDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.salaryDay) ? a.salaryDay : '';
                 out.tradeHistory = (Array.isArray(a.tradeHistory) ? a.tradeHistory : []).filter(t => t && typeof t === 'object'
                     && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                // The other mode's account is saved inside this one, so both are covered by the same signature
+                const other = a.parked && a.parked.mode !== a.mode ? MarketPulseGame.cleanAccount({ ...a.parked, parked: null }) : null;
+                out.parked = other && other.mode !== out.mode ? MarketPulseGame.parkable(other) : null;
                 return out;
+            }
+
+            // The part of an account that belongs to one mode. Best run and salary day are shared.
+            static parkable(a) {
+                return { mode: a.mode, balance: a.balance, wins: a.wins, losses: a.losses, streak: a.streak, bestStreak: a.bestStreak, tradeHistory: a.tradeHistory };
             }
 
             // Works out a trade's result and the account after it, without changing anything
@@ -3252,7 +3343,7 @@
                 const streak = isWin ? state.streak + 1 : 0;
                 const balance = Math.max(0, state.balance + pnl);
                 const next = {
-                    mode: state.mode, salaryDay: state.salaryDay,
+                    mode: state.mode, salaryDay: state.salaryDay, parked: state.parked,
                     zeroBest: state.mode === 'zero' ? Math.max(state.zeroBest || 0, balance) : (state.zeroBest || 0),
                     balance,
                     wins: state.wins + (isWin ? 1 : 0),
@@ -3348,6 +3439,7 @@
                 this.balance += MarketPulseGame.SALARY;
                 this.zeroBest = Math.max(this.zeroBest, this.balance);
                 this.updateHUD(); // saves the account
+                this.updateTicketUI(); // position sizes are a share of the new balance
                 this.notice('Daily salary: +$' + MarketPulseGame.SALARY + ' added to your from-zero account.');
             }
 
@@ -3365,36 +3457,65 @@
 
             static money(v) { return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+            // Someone already on a from-zero run keeps it, even while the feature is switched off
+            zeroAllowed() { return FEATURES.startFromZero || this.mode === 'zero'; }
+
             openStartOver() {
-                const best = this.zeroBest > 0 ? '\nBest from-zero run: ' + MarketPulseGame.money(this.zeroBest) + '.' : '';
-                this.openModal(
-                    'Start over?',
-                    'Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.\n\n'
-                        + 'Start from zero: begin with $100, earn a $' + MarketPulseGame.SALARY + ' daily salary, and see how far you can grow it.' + best,
-                    'Standard: $10,000',
-                    { onConfirm: () => this.resetAccount('standard'), altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') }
-                );
+                if (this.mode === 'zero') {
+                    this.openModal('Start this run over?',
+                        'Your Start from zero account goes back to $100. Its win rate, streak and trade log are cleared. Your main account, lifetime money and achievements stay.\n\n'
+                            + 'Best run: ' + MarketPulseGame.money(this.zeroBest) + '.',
+                        'Start again: $100', { onConfirm: () => this.resetAccount() });
+                    return;
+                }
+                this.openModal('Start over?', (this.zeroAllowed() ? 'Your main account goes' : 'You go')
+                    + ' back to $10,000. Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.',
+                    'Start over', { onConfirm: () => this.resetAccount() });
             }
 
-            resetAccount(mode = this.mode) {
+            // Moves between the main account and the Start from zero account. Neither one changes the other,
+            // and the chart on screen stays, so switching can't be used to swap a chart.
+            switchMode(mode) {
+                if (mode === this.mode || !this.zeroAllowed()) return;
+                if (this.phase === 'ANIMATING') { this.notice('Finish this trade first, then switch.'); return; }
+                this.sound.playClick();
+                const current = MarketPulseGame.parkable(this.accountState()), next = this.parked;
+                const first = mode === 'zero' && !next;
+                this.applyAccountState({
+                    zeroBest: this.zeroBest, salaryDay: this.salaryDay,
+                    ...(next || MarketPulseGame.freshAccount(mode)), parked: current
+                });
+                if (first) this.beginZeroRun();
+                this.renderTradeHistory();
+                this.updateHUD(); // saves both accounts
+                this.updateTicketUI();
+                if (first) this.notice('This is a separate $100 account. Come back each day for a $' + MarketPulseGame.SALARY + ' salary.');
+                this.paySalary();
+                // Out of money here, or leaving an account that was: the chart and buttons need setting up again
+                if (this.outOfMoney() || this.phase === 'DEPLETED') this.loadNewScenario();
+            }
+
+            static freshAccount(mode) {
+                return { mode, balance: MarketPulseGame.startingBalance(mode), wins: 0, losses: 0, streak: 0, bestStreak: 0, tradeHistory: [] };
+            }
+
+            beginZeroRun() {
+                this.zeroBest = Math.max(this.zeroBest, this.balance);
+                this.salaryDay = MarketPulseGame.today(); // the first salary comes tomorrow
+            }
+
+            // Starts the account of the current mode again. The other mode's account isn't touched.
+            resetAccount() {
                 if (this.revealTimer) clearInterval(this.revealTimer);
                 this.clearPendingTrade();
                 this.clearOpenChart();
-                // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
-                this.achievements.stats.dippedBelow7500 = false;
-                this.achievements.save();
-                this.mode = mode === 'zero' ? 'zero' : 'standard';
-                this.initialBalance = MarketPulseGame.startingBalance(this.mode);
-                this.balance = this.initialBalance;
-                if (this.mode === 'zero') {
-                    this.zeroBest = Math.max(this.zeroBest, this.balance);
-                    this.salaryDay = MarketPulseGame.today(); // the first salary comes tomorrow
+                if (this.mode !== 'zero') {
+                    // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
+                    this.achievements.stats.dippedBelow7500 = false;
+                    this.achievements.save();
                 }
-                this.wins = 0;
-                this.losses = 0;
-                this.streak = 0;
-                this.bestStreak = 0;
-                this.tradeHistory = [];
+                this.applyAccountState({ ...this.accountState(), ...MarketPulseGame.freshAccount(this.mode) });
+                if (this.mode === 'zero') this.beginZeroRun();
                 this.renderTradeHistory();
                 this.updateHUD();
                 this.updateTicketUI();
@@ -3416,16 +3537,16 @@
                         this.openModal(
                             'Out of money',
                             'Your from-zero account dropped below $1.00. Best run: ' + MarketPulseGame.money(this.zeroBest) + '.\n\n'
-                                + 'Start again from $100, go back to $10,000, or wait for tomorrow\u2019s $' + MarketPulseGame.SALARY + ' salary to keep this run going.',
+                                + 'Start again from $100, play your main account, or wait for tomorrow\u2019s $' + MarketPulseGame.SALARY + ' salary to keep this run going.',
                             'Start again: $100',
-                            { onConfirm: () => this.resetAccount('zero'), altText: 'Standard: $10,000', onAlt: () => this.resetAccount('standard'), cancelText: 'Wait for salary' }
+                            { onConfirm: () => this.resetAccount(), altText: 'Main account', onAlt: () => this.switchMode('standard'), cancelText: 'Wait for salary' }
                         );
                     } else {
                         this.openModal(
                             'Margin Call — Account Depleted',
                             'Your virtual equity dropped below $10.00. High leverage without strict position sizing can wipe out an account quickly! Ready to refill $10,000 and try again?',
                             'Refill $10,000',
-                            { onConfirm: () => this.resetAccount('standard'), altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') }
+                            { onConfirm: () => this.resetAccount() }
                         );
                     }
                     return;
@@ -3571,9 +3692,15 @@
                 document.getElementById('chartDiffBadge').classList.remove('hidden');
             }
 
+            // The chart on screen belongs to an earlier day
+            dailyIsOld() { return !!(this.currentScenario && this.currentScenario.daily && this.currentScenario.daily < MarketPulseGame.today()); }
+
             leaveDaily() {
-                this.marketCategory = 'MIX';
-                document.getElementById('marketSelector').value = 'MIX';
+                // Keep a market the player picked while the daily chart was playing out
+                if (this.marketCategory === 'DAILY') {
+                    this.marketCategory = 'MIX';
+                    document.getElementById('marketSelector').value = 'MIX';
+                }
                 this.hideDaily();
                 this.loadNewScenario();
             }
@@ -3589,6 +3716,12 @@
 
             executeTrade(direction) {
                 if (this.phase !== 'READY' || !this.currentScenario) return;
+                // Midnight passed with yesterday's chart on screen: bring up today's instead of trading the old one
+                if (this.dailyIsOld()) {
+                    this.loadNewScenario();
+                    this.notice('It\u2019s a new day, so here\u2019s today\u2019s chart.');
+                    return;
+                }
                 // Already played in another window: show the done card instead
                 if (this.currentScenario.daily && this.readDaily().last >= this.currentScenario.daily) return this.loadNewScenario();
                 this.phase = 'ANIMATING';
@@ -3754,6 +3887,8 @@
             updateHUD() {
                 this.saveAccount();
                 document.getElementById('hudModeTag').classList.toggle('hidden', this.mode !== 'zero');
+                document.getElementById('modeSwitch').classList.toggle('hidden', !this.zeroAllowed());
+                document.querySelectorAll('.mode-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
                 document.getElementById('hudBalance').textContent =
                     '$' + this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -4579,7 +4714,7 @@
 
             const enter = (kind, id) => {
                 const item = LIST.find(x => x[0] === kind && x[1] === id);
-                const changed = !S.on || S.kind !== kind || S.id !== id;
+                const changed = !S.on || S.kind !== kind || S.id !== id || !S.watch; // no watch: it was opened while out of money
                 S.on = true; S.kind = kind; S.id = id; S.label = item ? item[3].split(' / ')[0] : id;
                 if (g.revealTimer) clearInterval(g.revealTimer);
                 if (S.trade) { // only an account reset gets here mid-trade: that trade is cancelled
@@ -4588,16 +4723,20 @@
                     g.clearPendingTrade();
                 }
                 g.phase = 'READY';
-                if (g.balance < 10) return origLoad(); // shows the refill dialog
+                g.showTargetTool(true);
+                g.paySalary();
+                if (g.outOfMoney()) return origLoad(); // shows the refill dialog
                 $('outcomeOverlay').classList.add('hidden');
                 ['btnPredictUp', 'btnPredictDown', 'btnSkipSetup'].forEach(x => $(x).disabled = false);
                 $('chartTicker').textContent = item ? item[3] : id;
                 $('chartTimeframe').textContent = '1M';
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
                 $('hintTitle').textContent = 'Live market';
-                $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
+                $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.'
+                    + (FEATURES.priceTargets ? ' Use Target in the tools to mark where you think price will go.' : '');
                 if (changed) $('hintRsiBadge').textContent = 'RSI(14): --';
                 g.chart.currency = '$';
+                g.chart.clearTargets(); // the last trade's targets are settled
                 g.hintUsedThisRound = false;
                 g.currentScenario = { live: true, asset: { symbol: S.label + ' (live)', decimals: 2 }, pattern: { name: 'Live ' + S.label }, difficulty: g.difficulty };
                 g.chart.resize();
@@ -4607,6 +4746,7 @@
             const leave = () => {
                 if (!S.on) return;
                 S.on = false;
+                g.showTargetTool(false);
                 S.loaded = null;
                 clearInterval(S.watch); S.watch = null;
                 disconnect(true);

@@ -1,21 +1,30 @@
 # Market Pulse: iOS app (Capacitor)
 
 The whole app is `www/index.html` plus the files next to it. Everything is bundled, so practice
-charts work offline. Live crypto mode is the only part that uses the internet (Coinbase prices).
+charts work offline. The internet is used for live crypto mode (Coinbase prices)
+and, in the iPhone and iPad app, to ask Apple which version is the newest.
 
 ## Where things are
 | Path | What it is |
 |---|---|
 | `www/index.html` | The app: page, styles and code |
 | `www/legal/` | Terms of Use and Privacy Policy. Edit them only here, then run `npm run legal:publish` |
-| `legal-1.1/` | The Terms and Privacy Policy for 1.1 (Pro, update check). Held back so the public pages match the 1.0 app. Before the 1.1 build, copy them into `www/legal/`, set the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish` |
+| `legal-1.1/` | The Terms and Privacy Policy for Pro. Held back because Pro is switched off. Before the first build with Pro switched on, copy them into `www/legal/`, set the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish` |
 | `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
 | `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
+
+## Holding a feature back
+`FEATURES` near the top of the script in `www/index.html` switches finished features on and off.
+While one is off, players have no way in to it and its saved data is kept. All are on in 1.0.1. Test both states.
 
 ## Making a build
 Builds run on Codemagic with the "Market Pulse iOS (TestFlight)" workflow, set up in `codemagic.yaml`
 at the top of this repository. Start it on `main`. It installs, syncs, signs, sets the build number and
 uploads to TestFlight.
+
+Two more workflows are in the same file:
+- **Market Pulse iOS (check only, no upload)** does the same build and checks the App Store Connect key and version. Nothing is uploaded or changed.
+- **Market Pulse iOS (submit to App Store)** builds, uploads, fills in What's New and the App Review notes from `app-store/release.json`, and submits the version for review. Start it on `main` only, once the release is approved. Update `app-store/release.json` for every release; the build stops if its version doesn't match the app.
 
 ## On a Mac with Xcode
 ```bash
