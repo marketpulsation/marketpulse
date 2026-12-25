@@ -619,7 +619,7 @@
                     <div>
                         <h3 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                             Trader Achievements
-                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 100</span>
+                            <span id="modalAchievementProgress" class="whitespace-nowrap font-mono text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">0 / 10</span>
                         </h3>
                         <p class="text-xs text-slate-400">Master price action, risk discipline, and difficulty challenges</p>
                     </div>
@@ -694,7 +694,7 @@
          * MARKET PULSE — INTERACTIVE TRADING SIMULATOR
          * Architecture:
          * 1. SoundEngine: Short synthesized sounds via the Web Audio API (no audio files).
-         * 2. AchievementManager: Tracks 100 persistent achievements (16 families, in stages) in localStorage with toast alerts.
+         * 2. AchievementManager: Tracks persistent achievements (the ten from 1.0, or 100 in 16 families; see FEATURES) in localStorage with toast alerts.
          * 3. ScenarioGenerator: Generates realistic multi-regime OHLCV candlestick histories + future outcomes
          *    tailored to Easy, Medium, and Hard difficulty profiles (including Hard-mode fakeouts/stop-hunts).
          * 4. ChartRenderer: High-DPI responsive HTML5 Canvas renderer supporting Candlesticks, Line chart,
@@ -786,11 +786,12 @@
         const APP_VERSION = '1.0.1';
 
         // Finished features that wait for a later update. While one is false, players have no way in
-        // to it, and anything already saved for it is kept. All three switch on in 1.0.2.
+        // to it, and anything already saved for it is kept.
         const FEATURES = {
             startFromZero: false,   // $100 start and the $20 daily salary
             dailyChallenge: false,
-            priceTargets: false
+            priceTargets: false,
+            moreAchievements: false // 100 achievements in 16 families, instead of the ten from 1.0
         };
 
         const PRO_CONFIG = {
@@ -1284,6 +1285,26 @@
                         { id: 'note_10', title: 'Trade Reviewer', desc: 'Write notes on 10 trades.', target: 10, get: (s) => s.notesWritten }
                     ] }
                 ];
+                // While the 100 are held back, players see the ten from 1.0, worded as they were. The
+                // counters for the other 90 keep running, so nobody starts over when they arrive.
+                if (!FEATURES.moreAchievements) {
+                    const ten = [
+                        ['first_execution', 'First Execution', '🎯', 1, 'Complete your very first trade in the simulator.', (s) => s.totalTrades],
+                        ['hot_streak', 'Hot Streak', '🔥', 3, 'Win 3 consecutive trades in a row.', (s) => s.bestStreak],
+                        ['market_wizard', 'Market Wizard', '🧙‍♂️', 5, 'Achieve an extraordinary streak of 5 wins in a row.', (s) => s.bestStreak],
+                        ['disciplined_trader', 'Disciplined Trader', '🛡️', 3, 'Use "Skip Setup" 3 times to pass on marginal trades.', (s) => s.skipsCount],
+                        ['risk_manager', 'Risk Manager', '⚖️', 3, 'Win 3 trades while risking 25% or less per trade.', (s) => s.conservativeWins],
+                        ['high_roller', 'High Roller', '💎', 1, 'Win a trade using 5x leverage with 50%+ allocation.', (s) => s.highRollerWins],
+                        ['portfolio_doubler', 'Portfolio Doubler', '🚀', 20000, 'Grow your virtual equity from $10,000 to $20,000+.', (s) => Math.floor(s.peakBalance)],
+                        ['hard_survivor', 'Hard Mode Survivor', '⚔️', 3, 'Win 3 trades on Hard difficulty without hints.', (s) => s.hardWins],
+                        ['chart_technician', 'Chart Technician', '📊', 5, 'Win 5 trades purely reading price action (no Pattern Hints).', (s) => s.noHintWins],
+                        ['comeback_kid', 'Comeback Kid', '🦅', 1, 'Recover back above $10,000 after dropping below $7,500.', (s) => s.comebackAchieved ? 1 : 0]
+                    ];
+                    this.families = ten.map(([id, title, icon, target, desc, get]) => ({
+                        key: id, name: title, icon, custom: [{ id, title, desc, target, get, isCurrency: id === 'portfolio_doubler' }]
+                    }));
+                }
+
                 // One flat list, in family order
                 this.definitions = [];
                 this.families.forEach(f => {
@@ -1366,6 +1387,7 @@
                 const def = this.getDefaultState();
                 // Lifetime money isn't an achievement, so it stays
                 ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
+                def.stats.seeded = true; // a reset starts from zero, so don't bring back the account's old wins
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
                 this.save();
@@ -1379,10 +1401,12 @@
 
             // Wins and losses weren't counted here before 1.0.1, so start them from the saved account
             seedFromAccount(wins, losses) {
-                if (this.stats.seeded) return;
-                this.stats.seeded = true;
-                if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
-                if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                if (!this.stats.seeded) {
+                    this.stats.seeded = true;
+                    if (Number.isInteger(wins) && wins > this.stats.totalWins) this.stats.totalWins = wins;
+                    if (Number.isInteger(losses) && losses > this.stats.totalLosses) this.stats.totalLosses = losses;
+                }
+                // Also credits, without pop-ups, any achievement an update added that was already earned
                 this.evaluate(true);
             }
 
@@ -1554,6 +1578,7 @@
                     const done = f.items.filter(a => this.unlocked[a.id]).length;
                     const next = f.items.find(a => !this.unlocked[a.id]);
                     const allDone = !next;
+                    const single = f.items.length === 1; // no stages: show the achievement itself
                     const prog = next ? Math.min(next.target, next.getProgress(this.stats)) : 1;
                     const pct = next ? Math.min(100, Math.round((prog / next.target) * 100)) : 100;
                     const chips = f.items.map(a => {
@@ -1567,13 +1592,13 @@
                                 <div class="flex-1 min-w-0">
                                     <div class="flex items-center justify-between gap-2">
                                         <h4 class="text-xs sm:text-sm font-bold text-white truncate">${f.name}${f.pro ? ' <span class="text-[9px] font-mono font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 align-middle">PRO</span>' : ''}</h4>
-                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${done} / ${f.items.length}</span>
+                                        <span class="text-[10px] font-mono ${allDone ? 'text-emerald-400 font-bold' : 'text-slate-500'} shrink-0">${!single ? done + ' / ' + f.items.length : allDone ? 'Unlocked' : fmt(next, prog) + ' / ' + fmt(next, next.target)}</span>
                                     </div>
-                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
+                                    <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${single ? f.items[0].desc : allDone ? 'Every stage complete.' : 'Next: ' + next.title + '. ' + next.desc + ' (' + fmt(next, prog) + ' / ' + fmt(next, next.target) + ')'}</p>
                                     <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
                                         <div class="h-full ${allDone ? 'bg-emerald-400' : 'bg-amber-500/70'} transition-all duration-300" style="width: ${pct}%"></div>
                                     </div>
-                                    <div class="flex flex-wrap gap-1 mt-2">${chips}</div>
+                                    ${single ? '' : `<div class="flex flex-wrap gap-1 mt-2">${chips}</div>`}
                                 </div>
                             </div>
                         </div>
