@@ -62,6 +62,10 @@
             transform: translateY(1px);
         }
 
+        .mode-btn { flex: 1 1 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; color: #94a3b8; cursor: pointer; }
+        .mode-btn[aria-pressed="true"] { color: #6ee7b7; background: rgba(16, 185, 129, .15); border-color: rgba(16, 185, 129, .4); }
+        .mode-btn[data-mode="zero"][aria-pressed="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
+
         #btnSkipSetup:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-long:disabled, .btn-short:disabled {
             opacity: 0.45;
@@ -333,6 +337,12 @@
         <!-- LEFT / CENTER: INTERACTIVE CHARTING TERMINAL (8 cols on lg) -->
         <section class="lg:col-span-8 flex flex-col gap-3">
             
+            <!-- Mode switch: the main account, or the separate Start from zero account -->
+            <div id="modeSwitch" class="hidden flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
+                <button type="button" data-mode="standard" class="mode-btn" aria-pressed="true">Main account</button>
+                <button type="button" data-mode="zero" class="mode-btn" aria-pressed="false">Start from zero</button>
+            </div>
+
             <!-- Chart Header Toolbar -->
             <div id="chartBar" class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
                 <!-- Ticker & Live Price Info -->
@@ -795,9 +805,9 @@
         // Switches for finished features. Turn one off to hold it back for a later update: players then
         // have no way in to it, and anything already saved for it is kept.
         const FEATURES = {
-            startFromZero: true,   // $100 start and the $20 daily salary
+            startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
             dailyChallenge: true,
-            priceTargets: true,
+            priceTargets: true,    // Target tool on the live charts
             moreAchievements: true // 100 achievements in 16 families. Off: the ten from 1.0
         };
 
@@ -1476,7 +1486,7 @@
                 if (balance < 7500 && !event.fromZero) {
                     this.stats.dippedBelow7500 = true;
                 }
-                if (this.stats.dippedBelow7500 && balance >= 10000) {
+                if (this.stats.dippedBelow7500 && balance >= 10000 && !event.fromZero) {
                     this.stats.comebackAchieved = true;
                     this.stats.dippedBelow7500 = false;
                     this.stats.comebacks = Math.max(this.stats.comebacks, 0) + 1;
@@ -2796,8 +2806,9 @@
                 this.generator = new ScenarioGenerator();
                 this.chart = new ChartRenderer('tradingCanvas');
 
-                // Account & Trading State. 'zero' mode starts from $100 instead of $10,000.
+                // Account & Trading State. 'zero' mode is its own account that starts from $100 instead of $10,000.
                 this.mode = 'standard';
+                this.parked = null;     // the other mode's account, kept while this one is played
                 this.zeroBest = 0;      // highest balance in a from-zero run
                 this.salaryDay = '';    // last day a from-zero player was paid the daily salary
                 this.initialBalance = 10000;
@@ -2856,6 +2867,8 @@
                         this.applyDifficultyRules(true);
                     });
                 });
+
+                document.querySelectorAll('.mode-btn').forEach(btn => btn.addEventListener('click', () => this.switchMode(btn.dataset.mode)));
 
                 // Market selector
                 if (!FEATURES.dailyChallenge) document.querySelector('#marketSelector option[value="DAILY"]').remove();
@@ -2990,6 +3003,14 @@
                         setTool(b.dataset.tool);
                     });
                 });
+                // Price targets belong to the live charts, so the tool only shows there
+                this.showTargetTool = (on) => {
+                    const b = toolBtns.find(x => x.dataset.tool === 'target');
+                    if (!b) return;
+                    b.classList.toggle('hidden', !on);
+                    if (!on && this.chart.tool === 'target') setTool('cursor');
+                };
+                this.showTargetTool(false);
                 // Called when Pro starts (Auto FVG on) or ends (no Pro-only tool left switched on)
                 this.setProTools = (on) => {
                     if (!on && PRO_TOOLS.includes(this.chart.tool)) setTool('cursor');
@@ -3269,7 +3290,7 @@
                 return {
                     balance: this.balance, wins: this.wins, losses: this.losses,
                     streak: this.streak, bestStreak: this.bestStreak, tradeHistory: this.tradeHistory.slice(0, 50),
-                    mode: this.mode, zeroBest: this.zeroBest, salaryDay: this.salaryDay
+                    mode: this.mode, zeroBest: this.zeroBest, salaryDay: this.salaryDay, parked: this.parked
                 };
             }
 
@@ -3280,6 +3301,7 @@
                 this.initialBalance = MarketPulseGame.startingBalance(this.mode);
                 this.zeroBest = Number.isFinite(a.zeroBest) ? a.zeroBest : 0;
                 this.salaryDay = typeof a.salaryDay === 'string' ? a.salaryDay : '';
+                this.parked = a.parked || null;
                 this.balance = a.balance;
                 this.wins = a.wins;
                 this.losses = a.losses;
@@ -3298,7 +3320,15 @@
                 out.salaryDay = typeof a.salaryDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(a.salaryDay) ? a.salaryDay : '';
                 out.tradeHistory = (Array.isArray(a.tradeHistory) ? a.tradeHistory : []).filter(t => t && typeof t === 'object'
                     && Number.isFinite(t.pnl) && Number.isFinite(t.movePct) && Number.isFinite(t.leverage)).slice(0, 50);
+                // The other mode's account is saved inside this one, so both are covered by the same signature
+                const other = a.parked && a.parked.mode !== a.mode ? MarketPulseGame.cleanAccount({ ...a.parked, parked: null }) : null;
+                out.parked = other && other.mode !== out.mode ? MarketPulseGame.parkable(other) : null;
                 return out;
+            }
+
+            // The part of an account that belongs to one mode. Best run and salary day are shared.
+            static parkable(a) {
+                return { mode: a.mode, balance: a.balance, wins: a.wins, losses: a.losses, streak: a.streak, bestStreak: a.bestStreak, tradeHistory: a.tradeHistory };
             }
 
             // Works out a trade's result and the account after it, without changing anything
@@ -3313,7 +3343,7 @@
                 const streak = isWin ? state.streak + 1 : 0;
                 const balance = Math.max(0, state.balance + pnl);
                 const next = {
-                    mode: state.mode, salaryDay: state.salaryDay,
+                    mode: state.mode, salaryDay: state.salaryDay, parked: state.parked,
                     zeroBest: state.mode === 'zero' ? Math.max(state.zeroBest || 0, balance) : (state.zeroBest || 0),
                     balance,
                     wins: state.wins + (isWin ? 1 : 0),
@@ -3431,40 +3461,61 @@
             zeroAllowed() { return FEATURES.startFromZero || this.mode === 'zero'; }
 
             openStartOver() {
-                if (!this.zeroAllowed()) {
-                    this.openModal('Start over?', 'You go back to $10,000. Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.',
-                        'Start over', { onConfirm: () => this.resetAccount('standard') });
+                if (this.mode === 'zero') {
+                    this.openModal('Start this run over?',
+                        'Your Start from zero account goes back to $100. Its win rate, streak and trade log are cleared. Your main account, lifetime money and achievements stay.\n\n'
+                            + 'Best run: ' + MarketPulseGame.money(this.zeroBest) + '.',
+                        'Start again: $100', { onConfirm: () => this.resetAccount() });
                     return;
                 }
-                const best = this.zeroBest > 0 ? '\nBest from-zero run: ' + MarketPulseGame.money(this.zeroBest) + '.' : '';
-                this.openModal(
-                    'Start over?',
-                    'Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.\n\n'
-                        + 'Start from zero: begin with $100, earn a $' + MarketPulseGame.SALARY + ' daily salary, and see how far you can grow it.' + best,
-                    'Standard: $10,000',
-                    { onConfirm: () => this.resetAccount('standard'), altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') }
-                );
+                this.openModal('Start over?', (this.zeroAllowed() ? 'Your main account goes' : 'You go')
+                    + ' back to $10,000. Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.',
+                    'Start over', { onConfirm: () => this.resetAccount() });
             }
 
-            resetAccount(mode = this.mode) {
+            // Moves between the main account and the Start from zero account. Neither one changes the other,
+            // and the chart on screen stays, so switching can't be used to swap a chart.
+            switchMode(mode) {
+                if (mode === this.mode || !this.zeroAllowed()) return;
+                if (this.phase === 'ANIMATING') { this.notice('Finish this trade first, then switch.'); return; }
+                this.sound.playClick();
+                const current = MarketPulseGame.parkable(this.accountState()), next = this.parked;
+                const first = mode === 'zero' && !next;
+                this.applyAccountState({
+                    zeroBest: this.zeroBest, salaryDay: this.salaryDay,
+                    ...(next || MarketPulseGame.freshAccount(mode)), parked: current
+                });
+                if (first) this.beginZeroRun();
+                this.renderTradeHistory();
+                this.updateHUD(); // saves both accounts
+                this.updateTicketUI();
+                if (first) this.notice('This is a separate $100 account. Come back each day for a $' + MarketPulseGame.SALARY + ' salary.');
+                this.paySalary();
+                // Out of money here, or leaving an account that was: the chart and buttons need setting up again
+                if (this.outOfMoney() || this.phase === 'DEPLETED') this.loadNewScenario();
+            }
+
+            static freshAccount(mode) {
+                return { mode, balance: MarketPulseGame.startingBalance(mode), wins: 0, losses: 0, streak: 0, bestStreak: 0, tradeHistory: [] };
+            }
+
+            beginZeroRun() {
+                this.zeroBest = Math.max(this.zeroBest, this.balance);
+                this.salaryDay = MarketPulseGame.today(); // the first salary comes tomorrow
+            }
+
+            // Starts the account of the current mode again. The other mode's account isn't touched.
+            resetAccount() {
                 if (this.revealTimer) clearInterval(this.revealTimer);
                 this.clearPendingTrade();
                 this.clearOpenChart();
-                // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
-                this.achievements.stats.dippedBelow7500 = false;
-                this.achievements.save();
-                this.mode = mode === 'zero' ? 'zero' : 'standard';
-                this.initialBalance = MarketPulseGame.startingBalance(this.mode);
-                this.balance = this.initialBalance;
-                if (this.mode === 'zero') {
-                    this.zeroBest = Math.max(this.zeroBest, this.balance);
-                    this.salaryDay = MarketPulseGame.today(); // the first salary comes tomorrow
+                if (this.mode !== 'zero') {
+                    // A fresh account starts fresh: an old dip below $7,500 can't unlock Comeback Kid
+                    this.achievements.stats.dippedBelow7500 = false;
+                    this.achievements.save();
                 }
-                this.wins = 0;
-                this.losses = 0;
-                this.streak = 0;
-                this.bestStreak = 0;
-                this.tradeHistory = [];
+                this.applyAccountState({ ...this.accountState(), ...MarketPulseGame.freshAccount(this.mode) });
+                if (this.mode === 'zero') this.beginZeroRun();
                 this.renderTradeHistory();
                 this.updateHUD();
                 this.updateTicketUI();
@@ -3486,16 +3537,16 @@
                         this.openModal(
                             'Out of money',
                             'Your from-zero account dropped below $1.00. Best run: ' + MarketPulseGame.money(this.zeroBest) + '.\n\n'
-                                + 'Start again from $100, go back to $10,000, or wait for tomorrow\u2019s $' + MarketPulseGame.SALARY + ' salary to keep this run going.',
+                                + 'Start again from $100, play your main account, or wait for tomorrow\u2019s $' + MarketPulseGame.SALARY + ' salary to keep this run going.',
                             'Start again: $100',
-                            { onConfirm: () => this.resetAccount('zero'), altText: 'Standard: $10,000', onAlt: () => this.resetAccount('standard'), cancelText: 'Wait for salary' }
+                            { onConfirm: () => this.resetAccount(), altText: 'Main account', onAlt: () => this.switchMode('standard'), cancelText: 'Wait for salary' }
                         );
                     } else {
                         this.openModal(
                             'Margin Call — Account Depleted',
                             'Your virtual equity dropped below $10.00. High leverage without strict position sizing can wipe out an account quickly! Ready to refill $10,000 and try again?',
                             'Refill $10,000',
-                            { onConfirm: () => this.resetAccount('standard'), ...(this.zeroAllowed() ? { altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') } : {}) }
+                            { onConfirm: () => this.resetAccount() }
                         );
                     }
                     return;
@@ -3836,6 +3887,8 @@
             updateHUD() {
                 this.saveAccount();
                 document.getElementById('hudModeTag').classList.toggle('hidden', this.mode !== 'zero');
+                document.getElementById('modeSwitch').classList.toggle('hidden', !this.zeroAllowed());
+                document.querySelectorAll('.mode-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === this.mode)));
                 document.getElementById('hudBalance').textContent =
                     '$' + this.balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -4661,7 +4714,7 @@
 
             const enter = (kind, id) => {
                 const item = LIST.find(x => x[0] === kind && x[1] === id);
-                const changed = !S.on || S.kind !== kind || S.id !== id;
+                const changed = !S.on || S.kind !== kind || S.id !== id || !S.watch; // no watch: it was opened while out of money
                 S.on = true; S.kind = kind; S.id = id; S.label = item ? item[3].split(' / ')[0] : id;
                 if (g.revealTimer) clearInterval(g.revealTimer);
                 if (S.trade) { // only an account reset gets here mid-trade: that trade is cancelled
@@ -4670,6 +4723,7 @@
                     g.clearPendingTrade();
                 }
                 g.phase = 'READY';
+                g.showTargetTool(true);
                 g.paySalary();
                 if (g.outOfMoney()) return origLoad(); // shows the refill dialog
                 $('outcomeOverlay').classList.add('hidden');
@@ -4678,7 +4732,8 @@
                 $('chartTimeframe').textContent = '1M';
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
                 $('hintTitle').textContent = 'Live market';
-                $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.';
+                $('hintDescription').textContent = 'These are real prices, so there is no planted pattern to find. Tap "Explain this chart" for a plain-English read, keep your size small, and remember it is still practice money.'
+                    + (FEATURES.priceTargets ? ' Use Target in the tools to mark where you think price will go.' : '');
                 if (changed) $('hintRsiBadge').textContent = 'RSI(14): --';
                 g.chart.currency = '$';
                 g.chart.clearTargets(); // the last trade's targets are settled
@@ -4691,6 +4746,7 @@
             const leave = () => {
                 if (!S.on) return;
                 S.on = false;
+                g.showTargetTool(false);
                 S.loaded = null;
                 clearInterval(S.watch); S.watch = null;
                 disconnect(true);
