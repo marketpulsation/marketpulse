@@ -783,7 +783,15 @@
         // keeps Pro working offline, and never past the expiry date Apple reported.
         // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
         // project, so the update heads-up knows when the App Store has something newer.
-        const APP_VERSION = '1.1';
+        const APP_VERSION = '1.0.1';
+
+        // Finished features that wait for a later update. While one is false, players have no way in
+        // to it, and anything already saved for it is kept. All three switch on in 1.0.2.
+        const FEATURES = {
+            startFromZero: false,   // $100 start and the $20 daily salary
+            dailyChallenge: false,
+            priceTargets: false
+        };
 
         const PRO_CONFIG = {
             // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
@@ -799,7 +807,7 @@
             // prices for existing subscribers" in App Store Connect so founders keep theirs.
             founderUntil: '',
             // Players who had the app before Pro (1.0, builds up to lastFreeBuild) can get every Pro
-            // feature free for this many months, counted from the first time they open 1.1.
+            // feature free for this many months, counted from the first time they open 1.0.1.
             // 0 turns it off (logan, 2026-12-23: everyone starts on the same free plan).
             earlyPlayerFreeMonths: 0,
             lastFreeBuild: 19,
@@ -1305,7 +1313,7 @@
                         noHintWins: 0,
                         dippedBelow7500: false,
                         comebackAchieved: false,
-                        // Added in 1.1
+                        // Added in 1.0.1
                         totalWins: 0,
                         totalLosses: 0,
                         daysPlayed: 0,
@@ -1369,7 +1377,7 @@
                 this.evaluate();
             }
 
-            // Wins and losses weren't counted here before 1.1, so start them from the saved account
+            // Wins and losses weren't counted here before 1.0.1, so start them from the saved account
             seedFromAccount(wins, losses) {
                 if (this.stats.seeded) return;
                 this.stats.seeded = true;
@@ -1378,7 +1386,7 @@
                 this.evaluate(true);
             }
 
-            // Lifetime money starts with 1.1, from the gain or loss already on the account
+            // Lifetime money starts with 1.0.1, from the gain or loss already on the account
             seedLifetime(balance, start) {
                 if (this.stats.lifetimeSeeded) return;
                 this.stats.lifetimeSeeded = true;
@@ -2818,6 +2826,7 @@
                 });
 
                 // Market selector
+                if (!FEATURES.dailyChallenge) document.querySelector('#marketSelector option[value="DAILY"]').remove();
                 document.getElementById('marketSelector').addEventListener('change', (e) => {
                     if (e.target.value.startsWith('LIVE:') && !Pro.require('live')) {
                         e.target.value = this.marketCategory;
@@ -2932,7 +2941,7 @@
                 });
                 const helpEl = document.createElement('span');
                 helpEl.className = 'text-[11px] text-slate-500 ml-1';
-                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['target', 'Target'], ['fib', 'Fib'], ['measure', 'Measure']].map(([t, name]) => mk(name, { 'data-tool': t }));
+                const toolBtns = [['cursor', 'Cursor'], ['fvgbox', 'FVG Box'], ['trend', 'Trend'], ['hline', 'Level'], ['target', 'Target'], ['fib', 'Fib'], ['measure', 'Measure']].filter(([t]) => t !== 'target' || FEATURES.priceTargets).map(([t, name]) => mk(name, { 'data-tool': t }));
                 const setTool = (t) => {
                     this.chart.tool = t;
                     this.chart.draft = null;
@@ -3386,7 +3395,15 @@
 
             static money(v) { return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+            // Someone already on a from-zero run keeps it, even while the feature is switched off
+            zeroAllowed() { return FEATURES.startFromZero || this.mode === 'zero'; }
+
             openStartOver() {
+                if (!this.zeroAllowed()) {
+                    this.openModal('Start over?', 'You go back to $10,000. Your win rate, streak and trade log are cleared. Lifetime money and achievements stay.',
+                        'Start over', { onConfirm: () => this.resetAccount('standard') });
+                    return;
+                }
                 const best = this.zeroBest > 0 ? '\nBest from-zero run: ' + MarketPulseGame.money(this.zeroBest) + '.' : '';
                 this.openModal(
                     'Start over?',
@@ -3446,7 +3463,7 @@
                             'Margin Call — Account Depleted',
                             'Your virtual equity dropped below $10.00. High leverage without strict position sizing can wipe out an account quickly! Ready to refill $10,000 and try again?',
                             'Refill $10,000',
-                            { onConfirm: () => this.resetAccount('standard'), altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') }
+                            { onConfirm: () => this.resetAccount('standard'), ...(this.zeroAllowed() ? { altText: 'Start from zero: $100', onAlt: () => this.resetAccount('zero') } : {}) }
                         );
                     }
                     return;

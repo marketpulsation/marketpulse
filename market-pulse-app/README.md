@@ -13,6 +13,10 @@ and, in the iPhone and iPad app, to ask Apple which version is the newest.
 | `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
 | `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
 
+## Features waiting for a later update
+`FEATURES` near the top of the script in `www/index.html` switches finished features on and off.
+While one is off, players have no way in to it and its saved data is kept. Test both states.
+
 ## Making a build
 Builds run on Codemagic with the "Market Pulse iOS (TestFlight)" workflow, set up in `codemagic.yaml`
 at the top of this repository. Start it on `main`. It installs, syncs, signs, sets the build number and
