@@ -1097,48 +1097,81 @@
         // ==========================================
         // LEADERBOARD SCORES (Game Center)
         // ==========================================
-        // Everyone is scored as if they had $10,000: a trade that makes 2% of the player's account adds
-        // $200, whatever its size. Only the first 20 trades a day count, wins and losses alike.
-        // Whether a trade counts is decided when it opens, never when its result is known. Practice charts
-        // only: a Daily Challenge can be known in advance, and a live trade can be waited out elsewhere.
+        // Three categories, so every kind of money counts somewhere:
+        //   practice   practice charts, for the day, week and month. The fair one.
+        //   live       trades on live prices, for the week
+        //   money      everything ever won, from every kind of trade in both accounts, online or not
+        // Practice and live score everyone as if they had $10,000: a trade that makes 2% of the player's
+        // account adds $200, whatever its size. Only the first 20 of each a day count, wins and losses alike.
+        // Whether a trade counts is decided when it opens, never when its result is known. The Daily Challenge
+        // can be known in advance and offline losses can be deleted, so those only count as money.
         // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
         // changing the clock, leaving or reinstalling can't wipe out a bad run.
         const Rank = (() => {
-            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20, MAX_UNSENT = 3;
-            const BOARDS = [['day', 'mp_day', 'Today'], ['week', 'mp_week', 'This week'], ['month', 'mp_month', 'This month']];
+            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20, MAX_UNSENT = 3, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
+            const PERIODS = { // the lists that start again
+                practice: [['day', 'mp_day'], ['week', 'mp_week'], ['month', 'mp_month']],
+                live: [['liveWeek', 'mp_live_week']]
+            };
+            const LISTS = [...PERIODS.practice, ...PERIODS.live];
             const plugin = () => (FEATURES.leaderboard && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter) || null;
             const num = (v) => (Number.isFinite(v) ? v : 0);
-            const fresh = () => ({ joined: false, player: '', queue: [], others: {}, periods: {} });
-            const read = () => {
-                const v = SecureStore.get(KEY), out = fresh();
-                if (!v || typeof v !== 'object') return out;
-                out.joined = v.joined === true;
-                out.player = typeof v.player === 'string' ? v.player : '';
+            const unsent = (v) => { // finished trades Apple hasn't counted yet, and a live trade that is still open
                 const list = (q) => (Array.isArray(q) ? q : []).filter(Number.isFinite).slice(0, MAX_UNSENT);
-                out.queue = list(v.queue);
-                Object.entries(v.others || {}).forEach(([k, q]) => { out.others[k] = list(q); });
-                BOARDS.forEach(([k]) => {
+                const t = v && v.open, ok = t && /^[A-Z0-9]+-USD$/.test(t.product) && t.entry > 0 && t.size > 0 && Number.isFinite(t.endsAt);
+                return { practice: list(v && v.practice), live: list(v && v.live), open: ok ? t : null };
+            };
+            const read = () => {
+                const v = SecureStore.get(KEY) || {}, out = { joined: v.joined === true, player: typeof v.player === 'string' ? v.player : '', unsent: unsent(v.unsent), others: {}, periods: {}, liveDay: null, money: null };
+                Object.entries(v.others || {}).forEach(([k, u]) => { out.others[k] = unsent(u); });
+                LISTS.forEach(([k]) => {
                     const p = v.periods && v.periods[k];
                     if (p && Number.isFinite(p.start)) out.periods[k] = { start: p.start, score: num(p.score), trades: num(p.trades), sent: num(p.sent) };
                 });
+                if (v.liveDay && Number.isFinite(v.liveDay.start)) out.liveDay = { start: v.liveDay.start, trades: num(v.liveDay.trades) };
+                if (v.money) out.money = { base: num(v.money.base), sent: num(v.money.sent) };
                 return out;
             };
-            let s = read(), signedIn = false, reached = false, running = null, again = false;
+            let s = read(), signedIn = false, reached = false, running = null, again = false, lifetime = () => 0;
+            // A live trade left open by the last run of the app: its result is looked up, not taken from the save
+            let orphan = !!s.unsent.open;
             const save = () => SecureStore.set(KEY, s);
 
-            // Asked when a trade opens. Offline trades don't count: their losses could be deleted with the app.
-            const counts = () => {
+            // Asked when a trade opens. 'practice', 'live', or false if it only counts as money.
+            const counts = (kind) => {
                 if (!s.joined || !plugin()) return false;
                 if (!reached) sync(); // try again for the next trade
-                return reached && navigator.onLine !== false && s.queue.length < MAX_UNSENT;
+                const ok = reached && navigator.onLine !== false && s.unsent[kind].length < MAX_UNSENT && !(kind === 'live' && s.unsent.open);
+                return ok ? kind : false;
             };
-            // For a trade that counted when it opened, even if the player has left since. It waits in the
-            // queue until Apple confirms which day it belongs to.
-            const record = (share) => {
-                if (!plugin() || !Number.isFinite(share)) return;
-                if (s.queue.length < MAX_UNSENT) s.queue.push(Math.max(-1, Math.min(5, share)));
+            const queue = (kind, share) => {
+                if (kind === 'live') s.unsent.open = null;
+                if (Number.isFinite(share) && s.unsent[kind].length < MAX_UNSENT) s.unsent[kind].push(Math.max(-1, Math.min(5, share)));
+            };
+            // For a trade that counted when it opened, even if the player has left since. It waits here until
+            // Apple confirms which day it belongs to.
+            const record = (kind, share) => {
+                if (!plugin()) return;
+                queue(kind, share);
                 save();
                 sync();
+            };
+            // A live trade is written down the moment it opens, so closing the app can't undo it
+            const openLive = (t) => { s.unsent.open = t; save(); };
+            // Its result when the app wasn't there to see it: Coinbase's price for the minute it ended
+            const lookUp = async () => {
+                const t = s.unsent.open, iso = (ms) => new Date(ms).toISOString(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+                try {
+                    const res = await fetch('https://api.exchange.coinbase.com/products/' + t.product + '/candles?granularity=60&start=' + iso(t.endsAt - 900000) + '&end=' + iso(t.endsAt + 600000), { signal: stop.signal });
+                    const rows = res.ok ? await res.json() : [], end = Math.floor(t.endsAt / 60000) * 60;
+                    if (!rows.some(c => c[0] > end)) return; // it hasn't ended yet
+                    const last = rows.filter(c => c[0] <= end).sort((a, b) => b[0] - a[0])[0];
+                    if (!last || !(last[4] > 0) || s.unsent.open !== t) return;
+                    const move = (last[4] - t.entry) / t.entry * (t.dir === 'UP' ? 1 : -1);
+                    queue('live', t.size * Math.max(-1, move * t.leverage));
+                    orphan = false;
+                    save();
+                } catch (e) {} finally { clearTimeout(timer); }
             };
 
             const run = async () => {
@@ -1146,14 +1179,16 @@
                 signedIn = !!who.signedIn;
                 if (!signedIn) return false;
                 if (s.player && s.player !== who.player) { // another Game Center account: each keeps its own unsent trades
-                    s.others[s.player] = s.queue;
-                    s.queue = s.others[who.player] || [];
+                    s.others[s.player] = s.unsent;
+                    s.unsent = s.others[who.player] || unsent();
                     delete s.others[who.player];
-                    s.periods = {};
+                    orphan = !!s.unsent.open;
+                    s.periods = {}; s.liveDay = null; s.money = null;
                 }
                 s.player = who.player;
-                const { boards } = await gc.boards({ ids: BOARDS.map(b => b[1]) });
-                BOARDS.forEach(([k, id]) => {
+                if (orphan && s.unsent.open) await lookUp();
+                const { boards } = await gc.boards({ ids: [...LISTS.map(l => l[1]), MONEY] });
+                LISTS.forEach(([k, id]) => {
                     const b = boards.find(x => x.id === id);
                     if (!b) return;
                     let p = s.periods[k];
@@ -1163,18 +1198,29 @@
                 });
                 const day = s.periods.day;
                 if (day) {
-                    s.queue.forEach(share => {
-                        if (day.trades >= DAILY_TRADES) return;
-                        BOARDS.forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += share * STAKE; p.trades += 1; } });
-                    });
-                    s.queue = [];
+                    if (!s.liveDay || s.liveDay.start !== day.start) s.liveDay = { start: day.start, trades: 0 };
+                    const add = (kind, today) => {
+                        s.unsent[kind].forEach(share => {
+                            if (today.trades >= DAILY_TRADES) return;
+                            PERIODS[kind].forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += share * STAKE; p.trades += 1; } });
+                            if (kind === 'live') today.trades += 1; // practice counts on the day's own list
+                        });
+                        s.unsent[kind] = [];
+                    };
+                    add('practice', day);
+                    add('live', s.liveDay);
                 }
+                const purse = boards.find(b => b.id === MONEY), won = Math.floor(lifetime());
+                // First time here with less than Apple has: a reinstall, so go on from Apple's number
+                if (purse && !s.money) s.money = { base: Math.max(0, num(purse.score) - won), sent: num(purse.score) };
                 save();
-                const open = BOARDS.filter(([k, id]) => s.periods[k] && s.periods[k].sent !== s.periods[k].trades && boards.some(b => b.id === id));
-                if (open.length) {
-                    const sending = open.map(([k, id]) => ({ k, start: s.periods[k].start, id, score: Math.round(s.periods[k].score), trades: s.periods[k].trades }));
-                    await gc.submit({ scores: sending.map(({ id, score, trades }) => ({ id, score, trades })) });
-                    sending.forEach(x => { const p = s.periods[x.k]; if (p && p.start === x.start) p.sent = x.trades; });
+                const scores = LISTS.filter(([k, id]) => s.periods[k] && s.periods[k].sent !== s.periods[k].trades && boards.some(b => b.id === id))
+                    .map(([k, id]) => ({ p: s.periods[k], id, score: Math.round(s.periods[k].score), trades: s.periods[k].trades }));
+                const money = purse ? Math.min(MAX_MONEY, s.money.base + won) : 0;
+                if (purse && money > s.money.sent) scores.push({ id: MONEY, score: money, trades: 0 });
+                if (scores.length) {
+                    await gc.submit({ scores: scores.map(({ id, score, trades }) => ({ id, score, trades })) });
+                    scores.forEach(x => { if (x.p) x.p.sent = x.trades; else s.money.sent = x.score; });
                     save();
                 }
                 return true;
@@ -1194,15 +1240,21 @@
             window.addEventListener('online', sync);
 
             return {
-                BOARDS, DAILY_TRADES,
+                DAILY_TRADES,
                 available: () => !!plugin(),
                 joined: () => s.joined,
                 signedIn: () => signedIn,
-                tradesToday: () => Math.min(DAILY_TRADES, (s.periods.day ? s.periods.day.trades : 0) + s.queue.length),
+                today: (kind) => {
+                    const t = kind === 'live' ? s.liveDay : s.periods.day;
+                    return Math.min(DAILY_TRADES, (t ? t.trades : 0) + s.unsent[kind].length);
+                },
                 join() { s.joined = true; save(); return sync(); },
                 leave() { s.joined = false; save(); }, // unsent trades stay, and are sent if the player joins again
                 entries: (id) => plugin().entries({ id, count: 25 }),
-                counts, record, sync
+                countMoney(fn) { lifetime = fn; },
+                // The app was asleep far past the end of a live trade: look its result up as well
+                lookUpLive() { orphan = !!s.unsent.open; sync(); },
+                counts, record, openLive, sync
             };
         })();
 
@@ -3542,7 +3594,9 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
-                if (t.ranked === true) Rank.record(r.pnl / pre.balance);
+                // A live trade is looked up instead, at the price when its time ran out
+                if (t.ranked === 'practice') Rank.record('practice', r.pnl / pre.balance);
+                else Rank.sync(); // the money still counts
                 const live = / \(live\)$/.test(String(t.symbol || ''));
                 this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl, fromZero: this.mode === 'zero' });
                 this.saveAccount();
@@ -3901,7 +3955,7 @@
                 const trade = {
                     direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
                     difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name,
-                    ranked: !this.currentScenario.daily && Rank.counts()
+                    ranked: !this.currentScenario.daily && Rank.counts('practice')
                 };
                 this.ranked = trade.ranked;
                 const pre = this.beginTrade(trade, finalClose);
@@ -3955,7 +4009,7 @@
                     difficulty, symbol: asset.symbol, patternName: pattern.name
                 });
                 const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
-                if (this.ranked) Rank.record(pnl / this.balance); // before the balance changes
+                const ranked = this.ranked, share = pnl / this.balance; // before the balance changes
                 this.ranked = false;
                 this.applyAccountState(r.next);
                 if (isWin) this.sound.playWin(); else this.sound.playLoss();
@@ -3974,6 +4028,7 @@
                     pnl,
                     fromZero: this.mode === 'zero'
                 });
+                if (ranked) Rank.record(ranked, share); else Rank.sync(); // every win counts as money
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
 
@@ -4872,6 +4927,8 @@
                 S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: now() + HORIZON_MIN * 60000 };
                 S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
                 S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
+                g.ranked = Rank.counts('live');
+                if (g.ranked) Rank.openLive({ product: S.id, dir, entry: S.last, size: g.allocationPct, leverage: g.leverage, endsAt: S.trade.endsAt });
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
@@ -4898,6 +4955,7 @@
                         lossExplanation: 'The real ' + S.label + ' price moved ' + Math.abs(move).toFixed(3) + '% against you in about ' + mins + ' min. Real price action is noisy over short periods, which is why traders plan their exit before they enter.'
                     }
                 };
+                if (g.ranked && !late && now() - t.endsAt > 60000) { g.ranked = false; Rank.lookUpLive(); }
                 S.trade = null;
                 draw();
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
@@ -5437,6 +5495,15 @@
         (() => {
             if (!Rank.available()) return;
             const btn = document.getElementById('btnRank');
+            const scale = 'Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ' + Rank.DAILY_TRADES;
+            const KINDS = {
+                practice: { name: 'Practice', sub: 'The best traders on practice charts', lists: [['mp_day', 'Today'], ['mp_week', 'This week'], ['mp_month', 'This month']],
+                    rules: scale + ' trades a day on practice charts count. The Daily Challenge and trades made offline count under All money.' },
+                live: { name: 'Live', sub: 'The best traders on live prices this week', lists: [['mp_live_week']],
+                    rules: scale + ' trades a day on live prices count.' },
+                money: { name: 'All money', sub: 'The most practice money won, all time', lists: [['mp_money']],
+                    rules: 'Every winning trade adds up here: practice, live, the Daily Challenge and offline, from both accounts. It\u2019s your lifetime money earned, and starting over doesn\u2019t clear it.' }
+            };
             btn.classList.remove('hidden');
             const modal = document.createElement('div');
             modal.id = 'rankModal';
@@ -5444,13 +5511,15 @@
             modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Leaderboard');
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3">
-                    <div><h3 class="text-lg font-bold text-white">Leaderboard</h3><p class="text-xs text-slate-400 mt-0.5">Who made the most practice money</p></div>
+                    <div><h3 class="text-lg font-bold text-white">Leaderboard</h3><p data-r="sub" class="text-xs text-slate-400 mt-0.5"></p></div>
                     <button data-r="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
                 </div>
-                <div class="px-5"><div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="tablist">${Rank.BOARDS.map(([k, , name]) => `<button type="button" role="tab" class="rank-tab" data-board="${k}">${name}</button>`).join('')}</div></div>
+                <div class="px-5 space-y-2">
+                    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="tablist" aria-label="Category">${Object.entries(KINDS).map(([k, c]) => `<button type="button" role="tab" class="rank-tab" data-kind="${k}">${c.name}</button>`).join('')}</div>
+                    <div data-r="periods" class="flex items-center gap-1" role="tablist" aria-label="Time">${KINDS.practice.lists.map(([id, name]) => `<button type="button" role="tab" class="rank-tab" data-list="${id}">${name}</button>`).join('')}</div></div>
                 <div data-r="body" class="p-5 overflow-y-auto space-y-2" aria-live="polite"></div>
                 <div class="px-5 py-4 border-t border-slate-800 text-xs text-slate-400 leading-relaxed">
-                    <p>Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ${Rank.DAILY_TRADES} practice chart trades a day count. Live prices, the Daily Challenge and trades made offline don\u2019t.</p>
+                    <p data-r="rules"></p>
                     <p data-r="count" class="mt-1 font-semibold text-slate-300"></p>
                     <p class="mt-1">Practice money only. There are no prizes.</p>
                     <button data-r="leave" type="button" class="hidden mt-2 underline text-slate-500 hover:text-slate-300 cursor-pointer">Stop taking part</button>
@@ -5459,7 +5528,7 @@
             const part = (n) => modal.querySelector('[data-r="' + n + '"]'), body = part('body');
             const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
             const money = (v) => (v < 0 ? '-$' : '+$') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 });
-            let board = 'week', turn = 0;
+            let kind = 'practice', list = 'mp_week', turn = 0;
 
             const say = (text, button, onClick) => {
                 body.replaceChildren(el('p', 'text-sm text-slate-300 text-center py-4 leading-relaxed', text));
@@ -5478,27 +5547,31 @@
             };
             const show = async () => {
                 const mine = ++turn, stale = () => mine !== turn;
-                modal.querySelectorAll('.rank-tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.board === board)));
+                const id = kind === 'practice' ? list : KINDS[kind].lists[0][0];
+                modal.querySelectorAll('.rank-tab').forEach(t => t.setAttribute('aria-selected', String((t.dataset.kind || t.dataset.list) === (t.dataset.kind ? kind : list))));
+                part('periods').classList.toggle('hidden', kind !== 'practice');
+                part('sub').textContent = KINDS[kind].sub;
+                part('rules').textContent = KINDS[kind].rules;
                 part('leave').classList.toggle('hidden', !Rank.joined());
                 part('count').textContent = '';
                 if (!Rank.joined()) {
-                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. Only trades you make after joining count.', 'Join with Game Center', () => { Rank.join(); show(); });
+                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. Practice and Live count the trades you make after joining. All money shows your lifetime money earned.', 'Join with Game Center', () => { Rank.join(); show(); });
                     return;
                 }
                 say('Loading\u2026');
                 const ok = await Rank.sync();
                 if (stale()) return;
                 if (!Rank.signedIn()) {
-                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Trades you make now don\u2019t count on the leaderboard.'
+                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Money you win now counts under All money once you\u2019re back online.'
                         : 'You\u2019re not signed in to Game Center. On your iPhone or iPad, open Settings, tap Game Center and sign in. Then open Market Pulse again.', 'Try again', show);
                     return;
                 }
-                const left = Rank.tradesToday();
-                part('count').textContent = left >= Rank.DAILY_TRADES ? 'All ' + Rank.DAILY_TRADES + ' of today\u2019s trades are in. More count tomorrow.' : left + ' of ' + Rank.DAILY_TRADES + ' trades counted today.';
+                const left = kind === 'money' ? 0 : Rank.today(kind);
+                if (kind !== 'money') part('count').textContent = left >= Rank.DAILY_TRADES ? 'All ' + Rank.DAILY_TRADES + ' of today\u2019s trades are in. More count tomorrow.' : left + ' of ' + Rank.DAILY_TRADES + ' trades counted today.';
                 try {
-                    const r = await Rank.entries(Rank.BOARDS.find(b => b[0] === board)[1]);
+                    const r = await Rank.entries(id);
                     if (stale()) return;
-                    if (!r.entries.length) return say('No scores yet. Make a trade to be the first.');
+                    if (!r.entries.length) return say(kind === 'live' ? 'No scores yet. Make a trade on live prices to be the first.' : 'No scores yet. Make a trade to be the first.');
                     body.replaceChildren(...r.entries.map(row));
                     if (r.mine && !r.entries.some(e => e.me)) body.append(el('p', 'text-center text-slate-500 text-xs', '\u2022 \u2022 \u2022'), row(r.mine));
                 } catch (e) {
@@ -5509,11 +5582,12 @@
             btn.addEventListener('click', () => { game.sound.playClick(); modal.classList.remove('hidden'); show(); });
             modal.addEventListener('click', (e) => {
                 const t = e.target.closest('.rank-tab');
-                if (t) { game.sound.playClick(); board = t.dataset.board; show(); }
+                if (t) { game.sound.playClick(); if (t.dataset.kind) kind = t.dataset.kind; else list = t.dataset.list; show(); }
                 if (e.target === modal || e.target === part('close')) close();
                 if (e.target === part('leave')) { Rank.leave(); show(); }
             });
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+            Rank.countMoney(() => game.achievements.stats.lifetimeEarned);
             Rank.sync();
         })();
 

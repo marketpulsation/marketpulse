@@ -83,16 +83,19 @@ if (process.argv[2] === 'leaderboards') {
                 type: 'gameCenterLeaderboards',
                 attributes: {
                     referenceName: l.name, vendorIdentifier: l.id, defaultFormatter: 'MONEY_DOLLAR',
-                    submissionType: 'MOST_RECENT_SCORE', scoreSortType: 'DESC', scoreRangeStart: -5000000, scoreRangeEnd: 5000000,
-                    recurrenceStartDate: start.toISOString().replace('.000', ''),
-                    recurrenceDuration: `PT${l.days * 24}H`, recurrenceRule: `FREQ=DAILY;INTERVAL=${l.days}`
+                    scoreSortType: 'DESC',
+                    ...(l.days ? {
+                        submissionType: 'MOST_RECENT_SCORE', scoreRangeStart: -5000000, scoreRangeEnd: 5000000,
+                        recurrenceStartDate: start.toISOString().replace('.000', ''),
+                        recurrenceDuration: `PT${l.days * 24}H`, recurrenceRule: `FREQ=DAILY;INTERVAL=${l.days}`
+                    } : { submissionType: 'BEST_SCORE', scoreRangeStart: 0, scoreRangeEnd: 999999999999999 }) // one list for all time
                 },
                 relationships: {
                     gameCenterDetail: { data: { type: 'gameCenterDetails', id: detail.id } },
                     versions: { data: [{ type: 'gameCenterLeaderboardVersions', id: '${version}' }] }
                 }
             }, [{ type: 'gameCenterLeaderboardVersions', id: '${version}' }]);
-            console.log(`Created ${l.id}, first list from ${start.toISOString()}.`);
+            console.log(`Created ${l.id}${l.days ? ', first list from ' + start.toISOString() : ''}.`);
         } else console.log(`${l.id} is already there.`);
         const [boardVersion] = await api('GET', `/v2/gameCenterLeaderboards/${board.id}/versions`);
         const names = await api('GET', `/v2/gameCenterLeaderboardVersions/${boardVersion.id}/localizations`);

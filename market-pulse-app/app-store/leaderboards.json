@@ -1,17 +1,26 @@
 [
   {
     "id": "mp_day",
-    "name": "Today",
+    "name": "Practice: today",
     "days": 1
   },
   {
     "id": "mp_week",
-    "name": "This week",
+    "name": "Practice: this week",
     "days": 7
   },
   {
     "id": "mp_month",
-    "name": "This month",
+    "name": "Practice: this month",
     "days": 30
+  },
+  {
+    "id": "mp_live_week",
+    "name": "Live: this week",
+    "days": 7
+  },
+  {
+    "id": "mp_money",
+    "name": "All money"
   }
 ]

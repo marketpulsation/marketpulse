@@ -53,7 +53,7 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Resolves with the lists that are open now: { boards: [{ id, start, score?, trades? }] }.
-    /// `start` comes from Apple, so changing the phone's clock can't start a new day, week or month.
+    /// `start` is 0 for a list that never starts again. It comes from Apple, so changing the phone's clock can't start a new day, week or month.
     @objc func boards(_ call: CAPPluginCall) {
         let ids = call.getArray("ids", String.self) ?? []
         GKLeaderboard.loadLeaderboards(IDs: ids) { boards, error in
@@ -62,7 +62,7 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject(error.localizedDescription)
                     return
                 }
-                let open = (boards ?? []).filter { $0.startDate != nil }
+                let open = boards ?? []
                 var out: [[String: Any]] = []
                 var failure: Error?
                 let group = DispatchGroup()
