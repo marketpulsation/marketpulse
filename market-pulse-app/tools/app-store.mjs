@@ -2,7 +2,7 @@
 // using the App Store Connect key that Codemagic provides. Uploading and submitting are Codemagic's job.
 //   node tools/app-store.mjs check      reads only: is the key fine, and can this version be released?
 //   node tools/app-store.mjs prepare    creates or updates the version and its texts
-import { sign } from 'node:crypto';
+import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const BUNDLE_ID = 'com.marketpulsation.app';
@@ -25,8 +25,23 @@ for (const key of ['whatsNew', 'reviewNotes']) {
 }
 if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn't mention ${release.version}.`);
 
-const { APP_STORE_CONNECT_ISSUER_ID: iss, APP_STORE_CONNECT_KEY_IDENTIFIER: kid, APP_STORE_CONNECT_PRIVATE_KEY: key } = process.env;
-if (!iss || !kid || !key) fail('the App Store Connect key is missing.');
+// Codemagic can hand a value over directly, or as @file:<path> or @env:<name>
+const setting = (name) => {
+    const value = (process.env['APP_STORE_CONNECT_' + name] || '').trim();
+    if (value.startsWith('@file:')) return readFileSync(value.slice(6), 'utf8').trim();
+    if (value.startsWith('@env:')) return (process.env[value.slice(5)] || '').trim();
+    return value;
+};
+const iss = setting('ISSUER_ID'), kid = setting('KEY_IDENTIFIER'), pem = setting('PRIVATE_KEY');
+if (!iss || !kid || !pem) fail('the App Store Connect key is missing.');
+let key;
+try {
+    // Line breaks can arrive escaped, as spaces or not at all, so rebuild the key from its base64 text
+    const body = pem.replace(/\\[rn]/g, '').replace(/-----[A-Z ]+-----/g, '').replace(/\s/g, '');
+    key = createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' });
+} catch {
+    fail('the App Store Connect key could not be read.'); // never print the key or the error, which could hold part of it
+}
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const token = () => {
     const now = Math.floor(Date.now() / 1000);
