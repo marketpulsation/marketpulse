@@ -1,14 +1,15 @@
 # Market Pulse: iOS app (Capacitor)
 
 The whole app is `www/index.html` plus the files next to it. Everything is bundled, so practice
-charts work offline. Live crypto mode is the only part that uses the internet (Coinbase prices).
+charts work offline. The internet is used for live crypto mode (Coinbase prices)
+and, in the iPhone and iPad app, to ask Apple which version is the newest.
 
 ## Where things are
 | Path | What it is |
 |---|---|
 | `www/index.html` | The app: page, styles and code |
 | `www/legal/` | Terms of Use and Privacy Policy. Edit them only here, then run `npm run legal:publish` |
-| `legal-1.1/` | The Terms and Privacy Policy for 1.1 (Pro, update check). Held back so the public pages match the 1.0 app. Before the 1.1 build, copy them into `www/legal/`, set the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish` |
+| `legal-1.1/` | The Terms and Privacy Policy for Pro. Held back because Pro is switched off. Before the first build with Pro switched on, copy them into `www/legal/`, set the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish` |
 | `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
 | `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
 
