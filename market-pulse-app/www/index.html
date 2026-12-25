@@ -3548,7 +3548,9 @@
                 // Show how today's chart played out behind the card
                 const hist = sc.historyCandles, entryPrice = hist[hist.length - 1].close;
                 const res = d.result && d.last === sc.daily ? d.result : null;
-                this.chart.setData([...hist, ...this.generator.generateOutcome(sc)], sc.asset.decimals, {
+                const outcome = this.generator.generateOutcome(sc);
+                document.getElementById('chartCurrentPrice').textContent = this.chart.formatMoney(outcome[outcome.length - 1].close);
+                this.chart.setData([...hist, ...outcome], sc.asset.decimals, {
                     keyLevel: sc.keyLevel, keyLevelType: sc.pattern.keyLevelType,
                     entryIndex: hist.length - 1, entryPrice, tradeDirection: res ? res.dir : undefined
                 });
