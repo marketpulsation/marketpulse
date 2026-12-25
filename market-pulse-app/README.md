@@ -22,6 +22,10 @@ Builds run on Codemagic with the "Market Pulse iOS (TestFlight)" workflow, set u
 at the top of this repository. Start it on `main`. It installs, syncs, signs, sets the build number and
 uploads to TestFlight.
 
+Two more workflows are in the same file:
+- **Market Pulse iOS (check only, no upload)** does the same build and checks the App Store Connect key and version. Nothing is uploaded or changed.
+- **Market Pulse iOS (submit to App Store)** builds, uploads, fills in What's New and the App Review notes from `app-store/release.json`, and submits the version for review. Start it on `main` only, once the release is approved. Update `app-store/release.json` for every release; the build stops if its version doesn't match the app.
+
 ## On a Mac with Xcode
 ```bash
 npm install
