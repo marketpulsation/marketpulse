@@ -313,7 +313,7 @@
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
-                    <button id="btnSoundToggle" title="Sound and vibration" aria-label="Sound and vibration" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
+                    <button id="btnSoundToggle" title="Sound" aria-label="Sound" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
                         <svg id="iconSoundOn" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                         </svg>
@@ -467,6 +467,8 @@
                             <div id="outcomeRoi" class="font-semibold text-emerald-400">+4.90%</div>
                         </div>
                     </div>
+
+                    <p id="outcomeWhy" class="hidden text-xs text-slate-200 leading-relaxed bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5 mb-2.5"><strong class="text-rose-400">Why did I lose?</strong> <span id="outcomeWhyText"></span></p>
 
                     <p id="outcomeTargets" class="hidden text-xs font-semibold text-slate-200 bg-slate-900/90 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
 
@@ -722,11 +724,31 @@
         // ==========================================
         // 1. SOUND ENGINE (Web Audio)
         // ==========================================
+        // Vibration has its own switch in the tools, separate from sound. Anyone who had muted the app
+        // before the switch existed (muting used to turn off both) keeps vibration off.
+        const Vibration = {
+            KEY: 'marketPulseVibration',
+            on: true,
+            plugin: () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics,
+            load() {
+                try {
+                    const v = localStorage.getItem(this.KEY);
+                    this.on = v ? v !== 'off' : localStorage.getItem('marketPulseSound') !== 'off';
+                    if (!v) localStorage.setItem(this.KEY, this.on ? 'on' : 'off');
+                } catch (e) {}
+            },
+            set(on) {
+                this.on = on;
+                try { localStorage.setItem(this.KEY, on ? 'on' : 'off'); } catch (e) {}
+            }
+        };
+        Vibration.load();
+
         // Native haptics (no-op in a normal browser)
         function haptic(kind) {
             try {
-                const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
-                if (!H) return;
+                const H = Vibration.plugin();
+                if (!H || !Vibration.on) return;
                 if (kind === 'win') H.notification({ type: 'SUCCESS' });
                 else if (kind === 'loss') H.notification({ type: 'WARNING' });
                 else H.impact({ style: 'LIGHT' });
@@ -800,7 +822,7 @@
         // keeps Pro working offline, and never past the expiry date Apple reported.
         // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
         // project, so the update heads-up knows when the App Store has something newer.
-        const APP_VERSION = '1.0.1';
+        const APP_VERSION = '1.0.2';
 
         // Switches for finished features. Turn one off to hold it back for a later update: players then
         // have no way in to it, and anything already saved for it is kept.
@@ -1200,10 +1222,10 @@
                 });
             }
 
-            // Muting turns off sound and vibration
+            // Muting turns off sound and music. Vibration has its own switch.
             playClick() {
-                if (!this.enabled) return;
                 haptic('click');
+                if (!this.enabled) return;
                 this.play([['C5', 0, 0.06]]);
             }
 
@@ -1213,20 +1235,20 @@
             }
 
             playWin() {
-                if (!this.enabled) return;
                 haptic('win');
+                if (!this.enabled) return;
                 this.play([['C5', 0, 0.12], ['E5', 0.07, 0.12], ['G5', 0.14, 0.25]]);
             }
 
             playLoss() {
-                if (!this.enabled) return;
                 haptic('loss');
+                if (!this.enabled) return;
                 this.play([['Eb4', 0, 0.12], ['Bb3', 0.09, 0.25]]);
             }
 
             playAchievement() {
-                if (!this.enabled) return;
                 haptic('win');
+                if (!this.enabled) return;
                 this.play([['G5', 0, 0.12], ['B5', 0.07, 0.12], ['D6', 0.14, 0.12], ['G6', 0.21, 0.25]]);
             }
         }
@@ -3355,7 +3377,7 @@
                         movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
                     }, ...state.tradeHistory].slice(0, 50)
                 };
-                return { next, rawMovePct, effectiveReturnPct, pnl, isWin };
+                return { next, rawMovePct, effectiveReturnPct, pnl, isWin, stake: allocatedCapital };
             }
 
             saveAccount(state = this.accountState()) {
@@ -3828,10 +3850,22 @@
                 this.updateTicketUI();
                 this.renderTradeHistory();
                 this.chart.targetsFinal = true; // targets not reached by now are marked missed
-                this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl);
+                this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl, r.stake);
             }
 
-            showOutcomeCard(isWin, direction, rawMovePct, roiPct, pnl) {
+            // A loss explained in dollars, from the player's own size and leverage
+            whyLost(direction, rawMovePct, pnl, stake) {
+                const usd = (v) => (v < 0.005 ? 'less than a cent' : MarketPulseGame.money(v));
+                const move = Math.abs(rawMovePct), exposure = stake * this.leverage, share = this.allocationPct * this.leverage;
+                const pct = move < 0.01 ? 'less than 0.01%' : move.toFixed(2) + '%';
+                let text = 'You put in ' + usd(stake) + (this.leverage > 1 ? ' at ' + this.leverage + 'x, so ' + usd(exposure) + ' was riding on it.' : '.')
+                    + ' You went ' + (direction === 'UP' ? 'long and price fell ' : 'short and price rose ') + pct + ', which cost you ' + usd(-pnl) + '.';
+                if (exposure * move / 100 > stake) text += ' You can\u2019t lose more than you put in, so it stopped there.';
+                if (share > 0.1001) text += ' At 10% size and 1x, the same move costs ' + usd(stake / this.allocationPct * 0.1 * Math.min(1, move / 100)) + '.';
+                return text;
+            }
+
+            showOutcomeCard(isWin, direction, rawMovePct, roiPct, pnl, stake) {
                 const { pattern } = this.currentScenario;
                 const overlay = document.getElementById('outcomeOverlay');
                 const badge = document.getElementById('outcomeBadge');
@@ -3864,6 +3898,10 @@
 
                 roiEl.textContent = `${roiPct >= 0 ? '+' : ''}${roiPct.toFixed(2)}%`;
                 roiEl.className = `font-semibold ${roiPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+                const lost = pnl < 0;
+                document.getElementById('outcomeWhy').classList.toggle('hidden', !lost);
+                if (lost) document.getElementById('outcomeWhyText').textContent = this.whyLost(direction, rawMovePct, pnl, stake);
 
                 const expo = this.allocationPct * this.leverage;
                 expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
@@ -4446,6 +4484,17 @@
             btn.textContent = 'Replay';
             strip.insertBefore(btn, strip.lastElementChild);
             strip.insertBefore(sel, strip.lastElementChild);
+            // Only shown where the device can vibrate, so not on the web version
+            if (Vibration.plugin()) {
+                const vib = document.createElement('button');
+                vib.type = 'button';
+                vib.id = 'btnVibration';
+                vib.className = btn.className;
+                const label = () => { vib.textContent = 'Vibration: ' + (Vibration.on ? 'On' : 'Off'); vib.setAttribute('aria-pressed', String(Vibration.on)); };
+                vib.addEventListener('click', () => { Vibration.set(!Vibration.on); label(); g.sound.playClick(); });
+                label();
+                strip.insertBefore(vib, strip.lastElementChild);
+            }
             let timer = null, orig = null, shown = null, dec = 2, meta = {};
             const stop = (restore) => {
                 clearTimeout(timer); timer = null; btn.textContent = 'Replay';
