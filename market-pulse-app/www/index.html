@@ -845,7 +845,9 @@
             dailyChallenge: true,
             priceTargets: true,    // Target tool on the live charts
             moreAchievements: true, // 100 achievements in 16 families. Off: the ten from 1.0
-            leaderboard: true       // Game Center lists, iPhone and iPad app only
+            leaderboard: true,      // Game Center lists, iPhone and iPad app only
+            winRates: true,         // win rate on Easy, Medium, Hard and live charts, in the Trade Journal
+            tradeReplays: true      // play any finished trade back, from the result card or the journal
         };
 
         const PRO_CONFIG = {
@@ -1572,7 +1574,13 @@
                         lifetimeEarned: 0,
                         lifetimeLost: 0,
                         lifetimeSince: '',
-                        lifetimeSeeded: false
+                        lifetimeSeeded: false,
+                        // Trades and wins on each difficulty, with live charts on their own. Kept through resets
+                        rateTrades_EASY: 0, rateWins_EASY: 0,
+                        rateTrades_MEDIUM: 0, rateWins_MEDIUM: 0,
+                        rateTrades_HARD: 0, rateWins_HARD: 0,
+                        rateTrades_LIVE: 0, rateWins_LIVE: 0,
+                        rateSeeded: false
                     }
                 };
             }
@@ -1603,8 +1611,8 @@
 
             resetAll() {
                 const def = this.getDefaultState();
-                // Lifetime money isn't an achievement, so it stays
-                ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
+                // Lifetime money and win rates aren't achievements, so they stay
+                Object.keys(def.stats).filter(k => /^(lifetime|rate)/.test(k)).forEach(k => { def.stats[k] = this.stats[k]; });
                 def.stats.seeded = true; // a reset starts from zero, so don't bring back the account's old wins
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
@@ -1636,6 +1644,30 @@
                 const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
                 if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
                 this.save();
+            }
+
+            // Win rates start with the trades still in the saved account's list. Called after a trade that was
+            // cut off has been settled, so that trade is in the list too: set the counts, don't add to them
+            seedRates(trades) {
+                if (this.stats.rateSeeded) return;
+                this.stats.rateSeeded = true;
+                AchievementManager.RATES.forEach(k => {
+                    const list = trades.filter(t => AchievementManager.rateKey(t.difficulty, / \(live\)$/.test(String(t.symbol || ''))) === k);
+                    this.stats['rateTrades_' + k] = list.length;
+                    this.stats['rateWins_' + k] = list.filter(t => t.isWin === true).length;
+                });
+                this.save();
+            }
+
+            static RATES = ['EASY', 'MEDIUM', 'HARD', 'LIVE'];
+            // Difficulty doesn't change live prices, so live trades are counted on their own
+            static rateKey(difficulty, live) { return live ? 'LIVE' : ['EASY', 'HARD'].includes(difficulty) ? difficulty : 'MEDIUM'; }
+
+            winRates() {
+                return AchievementManager.RATES.map(k => {
+                    const trades = this.stats['rateTrades_' + k], wins = Math.min(trades, this.stats['rateWins_' + k]);
+                    return { key: k, trades, wins, pct: trades > 0 ? Math.round(wins / trades * 100) : null };
+                });
             }
 
             // Lessons are counted once each (by number), Explain once per chart, notes once per trade
@@ -1676,6 +1708,9 @@
                     if (!this.stats.lifetimeSince) this.stats.lifetimeSince = MarketPulseGame.today();
                 }
                 if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
+                const rate = AchievementManager.rateKey(difficulty, live);
+                this.stats['rateTrades_' + rate] += 1;
+                if (isWin) this.stats['rateWins_' + rate] += 1;
                 const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                 if (day > this.stats.lastDay) { this.stats.lastDay = day; this.stats.daysPlayed += 1; }
                 if (streak > this.stats.bestStreak) {
@@ -3036,6 +3071,7 @@
                 this.achievements.seedFromAccount(this.wins, this.losses);
                 this.achievements.seedLifetime(this.balance, this.initialBalance);
                 this.settlePendingTrade();
+                this.achievements.seedRates([...this.tradeHistory, ...((this.parked && this.parked.tradeHistory) || [])]);
                 this.firstLoad = true;
                 this.initUI();
                 this.achievements.updateBadgeCount();
@@ -4113,9 +4149,21 @@
                     dailyLine.textContent = '\ud83d\udcc5 Daily challenge done. Day streak: ' + n + '. A new chart comes tomorrow.';
                 }
                 document.getElementById('nextChartLabel').textContent = daily ? 'Back to practice' : 'Next Market Setup';
-                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
+                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint), rp: this.replayData() });
 
                 overlay.classList.remove('hidden');
+            }
+
+            // The finished chart as plain numbers, small enough to keep with every journal entry
+            replayData() {
+                if (!FEATURES.tradeReplays) return null;
+                // A live chart keeps moving after the trade, so it hands over its own copy
+                const src = this.currentScenario.replay || { candles: this.chart.candles, entry: this.chart.meta.entryIndex, price: this.chart.meta.entryPrice };
+                const d = this.currentScenario.asset.decimals, n = (v) => Number(v.toFixed(d + 2));
+                return {
+                    c: src.candles.map(x => [n(x.open), n(x.high), n(x.low), n(x.close), Math.round(x.volume * 1000) / 1000]),
+                    i: src.entry, p: src.price, d, u: this.chart.currency
+                };
             }
 
             updateHUD() {
@@ -4336,13 +4384,21 @@
             const TAGS = ['Followed plan', 'Waited for setup', 'Chased price', 'Too big', 'Fear / FOMO', 'Ignored the trend'];
             const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             let entries = [], filter = 'all', timer = null, clearArmed = false;
+            const cleanReplay = (r) => {
+                const good = (x) => Array.isArray(x) && x.length === 5 && x.every(v => Number.isFinite(v) && v >= 0)
+                    && x[2] > 0 && x[1] >= Math.max(x[0], x[3]) && x[2] <= Math.min(x[0], x[3]);
+                return r && typeof r === 'object' && Array.isArray(r.c) && r.c.length > 1 && r.c.length <= 56 && r.c.every(good)
+                    && Number.isInteger(r.i) && r.i >= 0 && r.i < r.c.length && Number.isFinite(r.p) && r.p > 0
+                    && Number.isInteger(r.d) && r.d >= 0 && r.d <= 8 ? { c: r.c, i: r.i, p: r.p, d: r.d, u: r.u === '$' ? '$' : '' } : null;
+            };
             // Only well-formed entries are used: one damaged entry must not stop the app from opening
             const clean = (e) => ({
                 id: String(e.id).replace(/\D/g, ''), t: Number.isFinite(e.t) ? e.t : Date.now(), sym: String(e.sym || ''),
                 dir: e.dir === 'UP' ? 'UP' : 'DOWN', lev: [1, 2, 5].includes(e.lev) ? e.lev : 1, alloc: Number(e.alloc) || 0,
                 pnl: e.pnl, win: e.win === true, pat: String(e.pat || ''), hint: e.hint === true,
                 tags: Array.isArray(e.tags) ? e.tags.filter(t => TAGS.includes(t)) : [],
-                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : ''
+                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : '',
+                rp: cleanReplay(e.rp)
             });
             try {
                 const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
@@ -4350,7 +4406,10 @@
             } catch (e) {}
             const persist = () => {
                 try { localStorage.setItem(KEY, JSON.stringify(entries)); }
-                catch (e) { try { entries.slice(10).forEach(x => { x.img = ''; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e2) {} }
+                catch (e) { // storage is full: older pictures and replays go first, so the notes still fit
+                    try { entries.slice(10).forEach(x => { x.img = ''; x.rp = null; }); localStorage.setItem(KEY, JSON.stringify(entries)); }
+                    catch (e2) { try { entries.forEach(x => { x.img = ''; x.rp = null; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e3) {} }
+                }
             };
             const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; persist(); }, 400); };
             // Leaving the app right after typing must not lose the note
@@ -4370,8 +4429,10 @@
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3"><div><h3 class="text-lg font-bold text-white">Trade Journal</h3><p class="text-xs text-slate-400 mt-0.5">Review your notes to spot habits. Small lessons add up.</p></div>
                 <button data-act="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
+                <div class="overflow-y-auto">
+                <div id="mpJRates" class="px-5 pb-3"></div>
                 <div id="mpJInsights" class="px-5 pb-3"></div>
-                <div class="px-5 pb-3 flex flex-wrap items-center gap-1.5 text-xs">
+                <div class="sticky top-0 bg-slate-900 px-5 py-2 mb-1 flex flex-wrap items-center gap-1.5 text-xs">
                     <button data-f="all" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">All</button>
                     <button data-f="win" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Wins</button>
                     <button data-f="loss" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Losses</button>
@@ -4379,9 +4440,25 @@
                     <button data-act="copy" data-pro type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
                     <button data-act="clear" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                 </div>
-                <div id="mpJList" class="px-5 pb-5 overflow-y-auto space-y-2"></div></div>`;
+                <div id="mpJList" class="px-5 pb-5 space-y-2"></div></div></div>`;
             document.body.appendChild(modal);
             const insights = modal.querySelector('#mpJInsights'), listEl = modal.querySelector('#mpJList');
+            const PLAY = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+            const replayBtn = 'type="button" data-replay class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[11px] font-semibold text-indigo-200 cursor-pointer"';
+
+            // Win rate on each difficulty: every finished trade, not only the ones still in the journal
+            const ratesEl = modal.querySelector('#mpJRates');
+            const LOOK = { EASY: ['Easy', 'text-emerald-400', 'bg-emerald-500'], MEDIUM: ['Medium', 'text-amber-400', 'bg-amber-500'], HARD: ['Hard', 'text-rose-400', 'bg-rose-500'], LIVE: ['Live', 'text-sky-400', 'bg-sky-500'] };
+            const renderRates = () => {
+                const rates = game.achievements.winRates();
+                ratesEl.classList.toggle('hidden', !FEATURES.winRates || !rates.some(r => r.trades));
+                ratesEl.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Win rate by difficulty</div><div class="grid grid-cols-4 gap-1.5">`
+                    + rates.map(r => { const [name, text, bar] = LOOK[r.key]; return `<div data-rate="${r.key}" class="min-w-0 bg-slate-950/60 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[11px] font-semibold ${text}">${name}</div>
+                        <div class="font-mono text-base font-bold ${r.trades ? 'text-white' : 'text-slate-500'}">${r.trades ? r.pct + '%' : '--'}</div>
+                        <div class="h-1 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full ${bar}" style="width:${r.pct || 0}%"></div></div>
+                        <div class="text-[10px] text-slate-400 truncate">${r.trades ? r.trades.toLocaleString('en-US') + (r.trades === 1 ? ' trade' : ' trades') : 'No trades'}</div></div>`; }).join('') + '</div>';
+            };
 
             const card = (e) => `<div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3" data-id="${e.id}">
                 <div class="flex gap-3">${e.img ? `<img src="${e.img}" alt="Chart at trade result" class="w-28 h-16 object-cover rounded border border-slate-800 shrink-0">` : ''}
@@ -4389,11 +4466,12 @@
                 <div class="text-[11px] text-slate-500">${esc(e.pat)} \u00b7 ${new Date(e.t).toLocaleDateString()}${e.hint ? ' \u00b7 hint used' : ''}</div>
                 <div class="mt-1 flex flex-wrap gap-1">${(e.tags || []).map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">${esc(t)}</span>`).join('')}</div></div></div>
                 <textarea rows="2" data-note class="mt-2 w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="Add a note...">${esc(e.note || '')}</textarea>
-                <button type="button" data-del class="mt-1 text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer">Delete</button></div>`;
+                <div class="mt-1 flex items-center justify-between gap-2"><button type="button" data-del class="text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer">Delete</button>${FEATURES.tradeReplays && e.rp ? `<button ${replayBtn}>${PLAY}Replay</button>` : ''}</div></div>`;
 
             const render = () => {
                 btn.textContent = 'Journal' + (entries.length ? ' \u00b7 ' + entries.length : '');
                 if (modal.classList.contains('hidden')) return;
+                renderRates();
                 modal.querySelectorAll('[data-f]').forEach(b => ['ring-2', 'ring-indigo-400'].forEach(c => b.classList.toggle(c, b.dataset.f === filter)));
                 const groups = {};
                 entries.forEach(e => {
@@ -4401,8 +4479,8 @@
                     (groups['Setup: ' + e.pat] = groups['Setup: ' + e.pat] || []).push(e);
                 });
                 const rows = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
-                    .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
-                insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
+                    .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} ${v.length === 1 ? 'trade' : 'trades'} \u00b7 ${rate(v)} wins</span></div>`).join('');
+                insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} ${entries.length === 1 ? 'trade' : 'trades'} \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
                 const pro = Pro.isPro();
                 // Free players see their latest entries; older ones stay saved for when they go Pro
                 const visible = pro ? entries : entries.slice(0, PRO_CONFIG.freeJournalEntries);
@@ -4427,6 +4505,7 @@
             modal.addEventListener('click', async (ev) => {
                 if (ev.target === modal) return close();
                 const t = ev.target, act = t.dataset.act, id = t.closest('[data-id]') && t.closest('[data-id]').dataset.id;
+                if (t.closest('[data-replay]')) return hooks.replay(entries.find(e => e.id === id));
                 if (act === 'close') close();
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
@@ -4454,12 +4533,13 @@
                 const f = document.createElement('div');
                 f.id = 'mpJForm';
                 f.className = 'mb-3 border-t border-slate-800 pt-3';
-                f.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1.5">Journal this trade</div>
+                f.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1.5"><span class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Journal this trade</span>${e.rp ? `<button ${replayBtn}>${PLAY}Replay trade</button>` : ''}</div>
                     <div class="flex flex-wrap gap-1 mb-2">${TAGS.map(t => `<button type="button" data-tag="${t}" class="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer">${t}</button>`).join('')}</div>
                     <textarea rows="2" class="w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="${e.win ? 'What did you see that made this work?' : 'What would you do differently? Was this loss part of the plan?'}"></textarea>
                     <div class="text-[10px] text-slate-500 mt-1">Saved automatically</div>`;
                 next.before(f);
                 f.addEventListener('click', (ev) => {
+                    if (ev.target.closest('[data-replay]')) return hooks.replay(e);
                     const b = ev.target.closest('[data-tag]');
                     if (!b) return;
                     const t = b.dataset.tag, i = e.tags.indexOf(t);
@@ -4473,6 +4553,87 @@
                     if (!noted && e.note.trim().length >= 3) { noted = true; game.achievements.recordNote(); }
                 });
             };
+
+            // ---------- trade replays ----------
+            hooks.replay = (() => {
+                const LEAD = 12, STEP = 380; // candles shown building up before the trade, and the time per candle
+                let box, chart, e, candles, at, first, playing = null;
+                const q = (id) => box.querySelector('#' + id);
+                const icon = (d) => `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+                const stop = () => { clearTimeout(playing); playing = null; paintButton(); };
+                const paintButton = () => {
+                    const over = at >= candles.length - 1, label = playing ? 'Pause' : over ? 'Play again' : 'Play';
+                    q('mpRPlay').innerHTML = icon(playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : over ? 'M12 5V1L7 6l5 5V7a5 5 0 11-5 5H5a7 7 0 107-7z' : 'M8 5v14l11-7z') + `<span>${label}</span>`;
+                };
+                const show = (i) => {
+                    at = i;
+                    const last = candles.length - 1, opened = i >= e.rp.i, over = i >= last;
+                    chart.setData(candles.slice(0, i + 1), e.rp.d, opened ? { entryIndex: e.rp.i, entryPrice: e.rp.p, tradeDirection: e.dir } : {});
+                    q('mpRSlider').value = i;
+                    // Same sum as the trade itself: price move x leverage, and never more than the stake
+                    const move = (candles[i].close - e.rp.p) / e.rp.p * (e.dir === 'UP' ? 1 : -1), roi = Math.max(-1, move * e.lev) * 100;
+                    const text = !opened ? 'Before the trade' : i === e.rp.i && !over ? `${e.dir === 'UP' ? 'Long' : 'Short'} opened at ${chart.formatMoney(e.rp.p)}` : over ? 'Trade closed' : `Candle ${i - e.rp.i} of ${last - e.rp.i}`;
+                    q('mpRStep').textContent = text;
+                    q('mpRSlider').setAttribute('aria-valuetext', text);
+                    const val = q('mpRNow'), n = over ? e.pnl : opened && i > e.rp.i ? roi : 0;
+                    val.textContent = over ? fmt(e.pnl) : opened && i > e.rp.i ? (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%' : '';
+                    val.className = 'font-mono font-bold text-sm ' + (n > 0 ? 'text-emerald-400' : n < 0 ? 'text-rose-400' : 'text-slate-300');
+                    paintButton();
+                };
+                const next = () => {
+                    show(at + 1);
+                    if (at >= candles.length - 1) return stop();
+                    playing = setTimeout(next, at === e.rp.i ? STEP * 3 : STEP); // a short stop where the trade opened
+                };
+                const play = () => {
+                    if (at >= candles.length - 1) show(first);
+                    playing = setTimeout(next, STEP);
+                    paintButton();
+                };
+                const close = () => { if (!box || box.classList.contains('hidden')) return; stop(); box.classList.add('hidden'); };
+                const build = () => {
+                    box = document.createElement('div');
+                    box.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+                    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Trade replay');
+                    box.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-2xl p-4">
+                        <div class="flex items-start justify-between gap-3 mb-3"><div class="min-w-0"><h3 id="mpRTitle" class="text-lg font-bold text-white truncate"></h3><p id="mpRSub" class="text-xs text-slate-400 mt-0.5"></p></div>
+                        <button id="mpRClose" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
+                        <div class="relative h-64 sm:h-80 rounded-lg overflow-hidden border border-slate-800"><canvas id="mpRCanvas" class="absolute inset-0 w-full h-full" aria-label="Chart of this trade"></canvas></div>
+                        <div class="flex items-center justify-between gap-2 mt-3 text-sm text-slate-300"><span id="mpRStep"></span><span id="mpRNow"></span></div>
+                        <input id="mpRSlider" type="range" step="1" aria-label="Move through the trade" style="color-scheme:dark" class="w-full mt-2 accent-indigo-500 cursor-pointer">
+                        <button id="mpRPlay" type="button" class="mt-2 w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"></button></div>`;
+                    document.body.appendChild(box);
+                    chart = new ChartRenderer('mpRCanvas');
+                    chart.updateTooltip = () => {}; // the candle details above the main chart belong to that chart
+                    const size = chart.resize.bind(chart);
+                    chart.resize = () => { if (!box.classList.contains('hidden')) size(); };
+                    q('mpRClose').addEventListener('click', close);
+                    q('mpRPlay').addEventListener('click', () => (playing ? stop() : play()));
+                    q('mpRSlider').addEventListener('input', (ev) => { stop(); show(Number(ev.target.value)); });
+                    box.addEventListener('click', (ev) => { if (ev.target === box) close(); });
+                    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && playing) stop(); });
+                    // Escape closes the replay only, not the journal under it
+                    document.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Escape' && !box.classList.contains('hidden')) { ev.stopImmediatePropagation(); close(); }
+                    }, true);
+                };
+                return (entry) => {
+                    if (!FEATURES.tradeReplays || !entry || !entry.rp) return;
+                    if (!box) build();
+                    e = entry;
+                    candles = e.rp.c.map(([open, high, low, close, volume], index) => ({ index, open, high, low, close, volume }));
+                    first = Math.max(0, e.rp.i - LEAD);
+                    q('mpRTitle').textContent = `${e.sym} \u00b7 ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x`;
+                    q('mpRSub').textContent = `${e.pat} \u00b7 ${new Date(e.t).toLocaleDateString()}`;
+                    q('mpRSlider').min = first; q('mpRSlider').max = candles.length - 1;
+                    box.classList.remove('hidden');
+                    ['chartType', 'showMA', 'showVolume', 'showFVG'].forEach(k => { chart[k] = game.chart[k]; }); // drawn the way the player set the main chart
+                    chart.currency = e.rp.u;
+                    chart.resize(); chart.resetZoom(false);
+                    show(first);
+                    play();
+                };
+            })();
 
             hooks.journal = {
                 log(info) {
@@ -4955,6 +5116,9 @@
                         lossExplanation: 'The real ' + S.label + ' price moved ' + Math.abs(move).toFixed(3) + '% against you in about ' + mins + ' min. Real price action is noisy over short periods, which is why traders plan their exit before they enter.'
                     }
                 };
+                // The trade's own part of the chart, for its replay: up to the candle that settled it
+                const from = Math.max(0, t.absIdx - (WINDOW - 1)), to = late ? S.candles.indexOf(late) : S.candles.length - 1;
+                g.currentScenario.replay = { candles: S.candles.slice(from, to + 1).slice(0, 56), entry: t.absIdx - from, price: t.entry };
                 if (g.ranked && !late && now() - t.endsAt > 60000) { g.ranked = false; Rank.lookUpLive(); }
                 S.trade = null;
                 draw();
