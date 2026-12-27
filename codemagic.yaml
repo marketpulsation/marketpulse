@@ -10,8 +10,11 @@ workflows:
       node: 22
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.marketpulsation.app
+        # Names from Codemagic's code signing identities. This profile allows Game Center, the older MarketPulseProfile doesn't.
+        provisioning_profiles:
+          - MarketPulseGameCenter
+        certificates:
+          - MarketPulseDistribution
     scripts:
       - &bundle
         name: Switch bundle ID to com.marketpulsation.app
