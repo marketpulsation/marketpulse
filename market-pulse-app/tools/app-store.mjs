@@ -4,6 +4,7 @@
 //   node tools/app-store.mjs rehearse       the same as check, but another version may still be in review
 //   node tools/app-store.mjs prepare        creates or updates the version and its texts
 //   node tools/app-store.mjs leaderboards   creates the leaderboards from app-store/leaderboards.json that are missing
+//   node tools/app-store.mjs signing        turns Game Center on for the app ID and makes an App Store profile that allows it
 //   node tools/app-store.mjs submit         sends the uploaded build and any new leaderboards to App Review together
 //                                           (Apple wants an app's first leaderboards in the same submission)
 import { createPrivateKey, sign } from 'node:crypto';
@@ -68,6 +69,40 @@ const leaderboards = (detailId) => api('GET', `/v1/gameCenterDetails/${detailId}
 
 const [app] = await api('GET', `/v1/apps?filter[bundleId]=${BUNDLE_ID}`);
 if (!app) fail(`no app with bundle ID ${BUNDLE_ID}.`);
+
+// Turning a capability on makes the older profiles invalid for new builds, so this makes a new one next to them.
+// Afterwards, fetch the new profile in Codemagic: codemagic.yaml settings > Code signing identities.
+if (process.argv[2] === 'signing') {
+    const NAME = 'MarketPulse AppStore Game Center';
+    const bundle = (await api('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE_ID}&limit=200`)).find(b => b.attributes.identifier === BUNDLE_ID);
+    if (!bundle) fail(`no app ID ${BUNDLE_ID}.`);
+    const profiles = (await api('GET', `/v1/bundleIds/${bundle.id}/profiles?limit=50`)).filter(p => p.attributes.profileType === 'IOS_APP_STORE');
+    for (const p of profiles) console.log(`Profile "${p.attributes.name}": ${p.attributes.profileState}`);
+    const current = profiles.find(p => p.attributes.name === 'MarketPulse AppStore');
+    const certificates = current ? await api('GET', `/v1/profiles/${current.id}/certificates`) : [];
+    if (!certificates.length) fail('the certificate of the current profile was not found.'); // before anything is changed
+    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
+    if (capabilities.some(c => c.attributes.capabilityType === 'GAME_CENTER')) console.log('Game Center is already on.');
+    else {
+        await api('POST', '/v1/bundleIdCapabilities', {
+            type: 'bundleIdCapabilities', attributes: { capabilityType: 'GAME_CENTER' },
+            relationships: { bundleId: { data: { type: 'bundleIds', id: bundle.id } } }
+        });
+        console.log('Turned Game Center on.');
+    }
+    if (profiles.some(p => p.attributes.name === NAME && p.attributes.profileState === 'ACTIVE')) console.log(`"${NAME}" is already there.`);
+    else {
+        await api('POST', '/v1/profiles', {
+            type: 'profiles', attributes: { name: NAME, profileType: 'IOS_APP_STORE' },
+            relationships: {
+                bundleId: { data: { type: 'bundleIds', id: bundle.id } },
+                certificates: { data: certificates.map(c => ({ type: 'certificates', id: c.id })) }
+            }
+        });
+        console.log(`Made the profile "${NAME}".`);
+    }
+    process.exit(0);
+}
 
 if (process.argv[2] === 'leaderboards') {
     const detail = await api('GET', `/v1/apps/${app.id}/gameCenterDetail`)
@@ -185,5 +220,5 @@ if (process.argv[2] === 'prepare') {
     await api('PATCH', `/v1/reviewSubmissions/${submission.id}`, { type: 'reviewSubmissions', id: submission.id, attributes: { submitted: true } });
     console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.length - 1} new leaderboards.`);
 } else if (!['check', 'rehearse'].includes(process.argv[2])) {
-    fail('say check, rehearse, prepare, leaderboards or submit.');
+    fail('say check, rehearse, prepare, leaderboards, signing or submit.');
 }
