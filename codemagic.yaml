@@ -40,7 +40,11 @@ workflows:
         name: Build IPA
         working_directory: market-pulse-app/ios/App
         script: |
-          xcode-project build-ipa --project App.xcodeproj --scheme App
+          xcode-project build-ipa --project App.xcodeproj --scheme App || {
+            echo "What Xcode said:"
+            grep -hE "error:|doesn't (include|support|match)" /tmp/xcodebuild_logs/*.log | sort -u | head -40
+            exit 1
+          }
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa
     publishing:
@@ -123,6 +127,25 @@ workflows:
       - *install
       - *signing
       - *number
+      - name: Show what the signing profile allows
+        script: |
+          for d in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            for f in "$d"/*.mobileprovision; do
+              [ -e "$f" ] || continue
+              security cms -D -i "$f" > /tmp/profile.plist
+              /usr/libexec/PlistBuddy -c "Print :Name" -c "Print :ExpirationDate" -c "Print :Entitlements" /tmp/profile.plist
+            done
+          done
+      - name: Compile without signing
+        working_directory: market-pulse-app/ios/App
+        script: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/unsigned CODE_SIGNING_ALLOWED=NO build > /tmp/compile.log 2>&1 || {
+            grep -E "error:" /tmp/compile.log | sort -u | head -40
+            tail -20 /tmp/compile.log
+            exit 1
+          }
+          grep -E "GameCenterPlugin.swift.*warning:" /tmp/compile.log | sort -u | head -20 || true
+          echo "The app compiles."
       - *ipa
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa
