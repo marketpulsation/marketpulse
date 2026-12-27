@@ -152,6 +152,9 @@
             header h1 { white-space: nowrap; font-size: 15px; }
             #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
             #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
+            /* leave room for the full market names on narrow phones */
+            @media (max-width: 385px) { #simBadge { display: none; } #marketSelector { padding-left: 8px; padding-right: 8px; } }
+            @media (max-width: 350px) { header h1.text-base { font-size: 13px; } #marketSelector { font-size: 11px; } }
 
             main { padding-top: 8px !important; padding-bottom: 12px !important; }
             #appFooter { padding-bottom: calc(var(--dockH, 130px) + 16px); }
@@ -261,7 +264,7 @@
                     <div>
                         <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-none flex items-center gap-1.5">
                             MARKET PULSE
-                            <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">SIM</span>
+                            <span id="simBadge" class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">SIM</span>
                         </h1>
                         <p class="text-[11px] text-slate-400 hidden sm:block">Price Action & Risk Trainer</p>
                     </div>
@@ -270,10 +273,10 @@
                 <!-- Market Profile Selector -->
                 <div class="h-6 w-[1px] bg-slate-800 hidden md:block"></div>
                 <select id="marketSelector" aria-label="Market Profile" class="bg-slate-850 hover:bg-slate-800 text-slate-200 text-xs sm:text-sm font-medium rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500 transition cursor-pointer">
-                    <option value="MIX">🌐 Random Market Mix</option>
-                    <option value="TECH">💻 Tech Stocks (NVDA / AAPL)</option>
-                    <option value="CRYPTO">⚡ Crypto Volatility (BTC / SOL)</option>
-                    <option value="FOREX">💱 Forex Majors (EUR / USD)</option>
+                    <option value="MIX">🌐 Random Mix</option>
+                    <option value="TECH">💻 Tech Stocks</option>
+                    <option value="CRYPTO">⚡ Crypto</option>
+                    <option value="FOREX">💱 Forex</option>
                     <option value="DAILY">📅 Daily Challenge</option>
                 </select>
 
@@ -320,7 +323,7 @@
                         <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                         </svg>
-                        <span class="hidden lg:inline">Achievements</span>
+                        <span class="sr-only lg:not-sr-only">Achievements</span>
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
@@ -2717,13 +2720,12 @@
                 const indexToX = (i) => padLeft + (i - viewStart + 0.5) * slotWidth;
                 this.layout = { padLeft, padTop, priceHeight, plotWidth, slotWidth, start: viewStart, minPrice, maxPrice };
 
-                // 1. Horizontal Grid & Price Axis Labels
+                // 1. Horizontal Grid (its price labels are drawn after the price tags, see 8)
                 ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
                 ctx.lineWidth = 1;
-                ctx.font = '11px "JetBrains Mono", monospace';
-                ctx.fillStyle = '#64748b';
                 ctx.textAlign = 'left';
 
+                const axisLabels = [], axisTags = [];
                 const gridSteps = 5;
                 for (let g = 0; g <= gridSteps; g++) {
                     const priceVal = minPrice + ((maxPrice - minPrice) * g) / gridSteps;
@@ -2734,7 +2736,7 @@
                     ctx.lineTo(w - padRight, y);
                     ctx.stroke();
 
-                    ctx.fillText(this.formatPrice(priceVal), w - padRight + 6, y + 4);
+                    axisLabels.push([this.formatPrice(priceVal), y]);
                 }
 
                 // Everything from here to the entry line stays inside the plot area when zoomed
@@ -2964,6 +2966,7 @@
                 [...this.drawings, ...(this.draft ? [this.draft] : [])].filter(d => d.type === 'hline').forEach(d => {
                     const ay = priceToY(d.a.price);
                     if (ay < padTop || ay > padTop + priceHeight) return;
+                    axisTags.push(ay);
                     ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
                     tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
                 });
@@ -2982,6 +2985,7 @@
                     ctx.stroke();
 
                     // Entry Tag on Right Axis
+                    axisTags.push(entryY);
                     ctx.fillStyle = isLong ? '#059669' : '#e11d48';
                     ctx.fillRect(w - padRight + 2, entryY - 9, padRight - 4, 18);
                     ctx.fillStyle = '#ffffff';
@@ -2997,13 +3001,22 @@
 
                 ctx.save();
                 ctx.fillStyle = lastIsUp ? '#10b981' : '#f43f5e';
+                axisTags.push(lastY);
                 ctx.fillRect(w - padRight + 2, lastY - 9, padRight - 4, 18);
                 ctx.fillStyle = '#090d16';
                 ctx.font = 'bold 10px "JetBrains Mono", monospace';
                 ctx.fillText(this.formatPrice(latestCandle.close), w - padRight + 6, lastY + 3.5);
                 ctx.restore();
 
-                // 8. Interactive Crosshair
+                // 8. Price Axis Labels, except where a price tag would cover part of one
+                ctx.font = '11px "JetBrains Mono", monospace';
+                ctx.fillStyle = '#64748b';
+                ctx.textAlign = 'left';
+                axisLabels.forEach(([text, y]) => {
+                    if (!axisTags.some(t => Math.abs(t - y) < 16)) ctx.fillText(text, w - padRight + 6, y + 4);
+                });
+
+                // 9. Interactive Crosshair
                 if (this.hoverIndex >= 0 && this.candles[this.hoverIndex]) {
                     const hx = indexToX(this.hoverIndex);
                     const hy = Math.min(Math.max(this.mouseY, padTop), padTop + priceHeight);
@@ -3339,6 +3352,7 @@
                 // Sound Toggle
                 const syncSoundIcon = () => {
                     document.getElementById('iconSoundOn').classList.toggle('hidden', !this.sound.enabled);
+                    document.getElementById('btnSoundToggle').setAttribute('aria-pressed', String(this.sound.enabled)); // VoiceOver says whether it's on
                     document.getElementById('iconSoundOff').classList.toggle('hidden', this.sound.enabled);
                 };
                 syncSoundIcon();
@@ -4884,11 +4898,11 @@
             const HORIZON_MIN = 5, WINDOW = 48, MAX_KEEP = 300;
 
             const og = document.createElement('optgroup');
-            og.label = 'Live crypto (real prices)';
+            og.label = 'Live crypto (real prices, 24/7)';
             LIST.forEach(([kind, id, name]) => {
                 const o = document.createElement('option');
                 o.value = 'LIVE:' + kind + ':' + id;
-                o.textContent = '🔴 Live ' + name + ' (24/7)';
+                o.textContent = '🔴 Live ' + name;
                 og.appendChild(o);
             });
             sel.appendChild(og);
@@ -5399,7 +5413,6 @@
                     <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
                     <div class="px-5 pt-4">
                         <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
-                        <p id="mpPwFine" class="text-[11px] text-slate-500 leading-relaxed mt-3"></p>
                     </div>
                 </div>
                 <div id="mpPwMember" class="hidden px-5">
@@ -5418,11 +5431,12 @@
                     <button type="button" data-pw="manage" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
                 </div>
                 <p id="mpPwMsg" role="status" class="px-5 pt-3 text-xs text-center text-slate-300 min-h-[1rem]"></p>
-                <div class="px-5 pt-2 pb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                    <button type="button" data-pw="restore" class="underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
-                    <a href="#" data-legal="terms" class="underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
-                    <a href="#" data-legal="privacy" class="underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
+                <div class="px-5 pt-1 flex flex-wrap justify-center gap-x-5 text-xs text-slate-400">
+                    <button type="button" data-pw="restore" class="py-2.5 underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
+                    <a href="#" data-legal="terms" class="py-2.5 underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
+                    <a href="#" data-legal="privacy" class="py-2.5 underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
                 </div>
+                <p id="mpPwFine" class="px-5 pt-1 pb-5 text-[11px] text-slate-500 leading-relaxed"></p>
             </div>`;
             document.body.appendChild(modal);
             const plansEl = $('mpPwPlans'), fineEl = $('mpPwFine'), msgEl = $('mpPwMsg');
@@ -5624,7 +5638,7 @@
                     Pro.markEarlyNotice('warned');
                     setTimeout(() => toast('Your free Pro ends on ' + fmtDate(freeUntil) + '. Tap Pro to keep it.', 7000), 1500);
                 }
-                liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
+                liveOpts.forEach(o => { o.textContent = pro ? o.dataset.label : o.dataset.label.replace('🔴', '\ud83d\udd12'); });
                 if (wasPro === pro) return;
                 const first = wasPro === null;
                 wasPro = pro;
