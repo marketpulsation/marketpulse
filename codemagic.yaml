@@ -115,7 +115,10 @@ workflows:
     integrations: *integrations
     environment: *environment
     scripts:
-      - *version-check
+      - name: Check the App Store text and version
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs rehearse
       - *bundle
       - *install
       - *signing

@@ -1,6 +1,7 @@
 // Fills in the App Store version (What's New and App Review notes) from app-store/release.json,
 // using the App Store Connect key that Codemagic provides. Codemagic does the uploading.
 //   node tools/app-store.mjs check          reads only: is the key fine, and can this version be released?
+//   node tools/app-store.mjs rehearse       the same as check, but another version may still be in review
 //   node tools/app-store.mjs prepare        creates or updates the version and its texts
 //   node tools/app-store.mjs leaderboards   creates the leaderboards from app-store/leaderboards.json that are missing
 //   node tools/app-store.mjs submit         sends the uploaded build and any new leaderboards to App Review together
@@ -115,9 +116,13 @@ for (const v of versions) console.log(`Version ${v.attributes.versionString}: ${
 const state = (v) => v.attributes.appStoreState;
 let version = versions.find(v => EDITABLE.includes(state(v)));
 const busy = versions.find(v => !EDITABLE.includes(state(v)) && !LIVE.includes(state(v)));
-if (busy) fail(`version ${busy.attributes.versionString} is still ${state(busy)}.`);
+if (busy) {
+    const message = `version ${busy.attributes.versionString} is still ${state(busy)}.`;
+    if (process.argv[2] !== 'rehearse') fail(message);
+    console.log(`Fine for a rehearsal, but ${release.version} can't be submitted yet: ${message}`);
+}
 if (versions.some(v => v.attributes.versionString === release.version && LIVE.includes(state(v)))) fail(`${release.version} has already been released.`);
-console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
+if (!busy) console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
 
 if (process.argv[2] === 'prepare') {
     const attributes = { versionString: release.version, releaseType: release.releaseType };
@@ -179,6 +184,6 @@ if (process.argv[2] === 'prepare') {
     }
     await api('PATCH', `/v1/reviewSubmissions/${submission.id}`, { type: 'reviewSubmissions', id: submission.id, attributes: { submitted: true } });
     console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.length - 1} new leaderboards.`);
-} else if (process.argv[2] !== 'check') {
-    fail('say check, prepare, leaderboards or submit.');
+} else if (!['check', 'rehearse'].includes(process.argv[2])) {
+    fail('say check, rehearse, prepare, leaderboards or submit.');
 }
