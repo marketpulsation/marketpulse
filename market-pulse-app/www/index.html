@@ -150,10 +150,10 @@
             header > div { padding-top: 8px !important; padding-bottom: 8px !important; gap: 8px !important; }
             header > div > div:first-child { width: 100%; flex-wrap: nowrap !important; justify-content: space-between; }
             header h1 { white-space: nowrap; font-size: 15px; }
-            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
+            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; padding-left: 8px; padding-right: 8px; } /* full market names fit */
             #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
             /* leave room for the full market names on narrow phones */
-            @media (max-width: 385px) { #simBadge { display: none; } #marketSelector { padding-left: 8px; padding-right: 8px; } }
+            @media (max-width: 385px) { #simBadge { display: none; } }
             @media (max-width: 350px) { header h1.text-base { font-size: 13px; } #marketSelector { font-size: 11px; } }
 
             main { padding-top: 8px !important; padding-bottom: 12px !important; }
@@ -313,7 +313,7 @@
                     <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Streak</div>
                     <div class="font-mono text-sm sm:text-base font-bold text-amber-400 flex items-center gap-1">
                         <span id="hudStreak">0</span>
-                        <span class="text-xs text-slate-500 font-normal" id="hudBestStreak" title="Best Streak">(0)</span>
+                        <span class="text-slate-500 font-normal" style="font-size: 0.86em" id="hudBestStreak" title="Best Streak">(0)</span>
                     </div>
                 </div>
 
@@ -427,7 +427,7 @@
             <div id="toolStrip" class="flex flex-wrap items-center gap-1.5"></div>
 
             <div id="chartWrapper" class="relative bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl flex-1 min-h-[340px] sm:min-h-[430px]">
-                <canvas id="tradingCanvas" class="block w-full h-full cursor-crosshair"></canvas>
+                <canvas id="tradingCanvas" role="img" aria-label="Price chart" class="block w-full h-full cursor-crosshair"></canvas>
 
                 <!-- Floating Crosshair OHLC Tooltip -->
                 <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
@@ -622,7 +622,7 @@
     </footer>
 
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -642,7 +642,7 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" aria-label="Achievements" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
             <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
@@ -3009,7 +3009,8 @@
                 ctx.restore();
 
                 // 8. Price Axis Labels, except where a price tag would cover part of one
-                ctx.font = '11px "JetBrains Mono", monospace';
+                const longest = Math.max(...axisLabels.map(([text]) => text.length));
+                ctx.font = (longest > 9 ? 10 : 11) + 'px "JetBrains Mono", monospace'; // 100,000.00 and up needs the smaller size to fit
                 ctx.fillStyle = '#64748b';
                 ctx.textAlign = 'left';
                 axisLabels.forEach(([text, y]) => {
@@ -3356,6 +3357,8 @@
                     document.getElementById('iconSoundOff').classList.toggle('hidden', this.sound.enabled);
                 };
                 syncSoundIcon();
+                window.addEventListener('resize', () => this.fitHud());
+                if (document.fonts) document.fonts.ready.then(() => this.fitHud());
                 document.getElementById('btnSoundToggle').addEventListener('click', () => {
                     this.sound.setEnabled(!this.sound.enabled);
                     try { localStorage.setItem('marketPulseSound', this.sound.enabled ? 'on' : 'off'); } catch (e) {}
@@ -4190,7 +4193,7 @@
 
                 const totalRet = ((this.balance - this.initialBalance) / this.initialBalance) * 100;
                 const retEl = document.getElementById('hudReturn');
-                retEl.textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}%`;
+                retEl.textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(totalRet >= 1000 ? 0 : 2)}%`;
                 retEl.className = `font-mono text-sm sm:text-base font-bold ${
                     totalRet > 0 ? 'text-emerald-400' : totalRet < 0 ? 'text-rose-400' : 'text-slate-300'
                 }`;
@@ -4207,6 +4210,18 @@
                 document.getElementById('hudStreak').textContent = this.streak;
                 document.getElementById('hudBestStreak').textContent = `(${this.bestStreak})`;
                 document.getElementById('tradeCountBadge').textContent = `${totalTrades} Trade${totalTrades === 1 ? '' : 's'}`;
+                this.fitHud();
+            }
+
+            // A number too long for its box in the header gets smaller instead of running over the edge
+            fitHud() {
+                const boxes = ['hudBalance', 'hudReturn', 'hudWinRate'].map(id => document.getElementById(id));
+                boxes.push(document.getElementById('hudStreak').parentElement);
+                boxes.forEach(e => {
+                    e.style.fontSize = '';
+                    if (e.scrollWidth <= e.clientWidth) return;
+                    e.style.fontSize = Math.max(7, Math.floor(parseFloat(getComputedStyle(e).fontSize) * e.clientWidth / e.scrollWidth * 10) / 10) + 'px';
+                });
             }
 
             updateTicketUI() {
@@ -4479,7 +4494,7 @@
                 <div class="min-w-0 flex-1"><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-white truncate">${esc(e.sym)} \u00b7 ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x</span><span class="font-mono font-bold ${e.win ? 'text-emerald-400' : 'text-rose-400'}">${fmt(e.pnl)}</span></div>
                 <div class="text-[11px] text-slate-500">${esc(e.pat)} \u00b7 ${new Date(e.t).toLocaleDateString()}${e.hint ? ' \u00b7 hint used' : ''}</div>
                 <div class="mt-1 flex flex-wrap gap-1">${(e.tags || []).map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">${esc(t)}</span>`).join('')}</div></div></div>
-                <textarea rows="2" data-note class="mt-2 w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="Add a note...">${esc(e.note || '')}</textarea>
+                <textarea rows="2" data-note aria-label="Note about this trade" class="mt-2 w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="Add a note...">${esc(e.note || '')}</textarea>
                 <div class="mt-1 flex items-center justify-between gap-2"><button type="button" data-del class="text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer">Delete</button>${FEATURES.tradeReplays && e.rp ? `<button ${replayBtn}>${PLAY}Replay</button>` : ''}</div></div>`;
 
             const render = () => {
@@ -4549,7 +4564,7 @@
                 f.className = 'mb-3 border-t border-slate-800 pt-3';
                 f.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1.5"><span class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Journal this trade</span>${e.rp ? `<button ${replayBtn}>${PLAY}Replay trade</button>` : ''}</div>
                     <div class="flex flex-wrap gap-1 mb-2">${TAGS.map(t => `<button type="button" data-tag="${t}" class="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer">${t}</button>`).join('')}</div>
-                    <textarea rows="2" class="w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="${e.win ? 'What did you see that made this work?' : 'What would you do differently? Was this loss part of the plan?'}"></textarea>
+                    <textarea rows="2" aria-label="Note about this trade" class="w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="${e.win ? 'What did you see that made this work?' : 'What would you do differently? Was this loss part of the plan?'}"></textarea>
                     <div class="text-[10px] text-slate-500 mt-1">Saved automatically</div>`;
                 next.before(f);
                 f.addEventListener('click', (ev) => {
@@ -4832,7 +4847,7 @@
             try { const v = localStorage.getItem('marketPulseSpeed'); if (SPEEDS[v]) speed = v; } catch (e) {}
             hooks.revealMs = SPEEDS[speed][0];
             const sel = document.createElement('select');
-            sel.title = 'Chart speed';
+            sel.title = 'Chart speed'; sel.setAttribute('aria-label', 'Chart speed');
             sel.className = 'bg-slate-850 text-slate-300 text-xs rounded-lg px-2 py-1 border border-slate-700/80 cursor-pointer';
             Object.keys(SPEEDS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = 'Speed: ' + k; sel.appendChild(o); });
             sel.value = speed;
