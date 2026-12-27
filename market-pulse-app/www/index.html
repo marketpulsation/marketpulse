@@ -198,6 +198,19 @@
             #hudBar { flex-wrap: wrap; justify-content: flex-start; overflow: visible; }
             .mp-rank { display: none; }
         }
+        /* Bigger screens: the result card can be taller than the chart, so it may rise above it instead of being cut off */
+        @media (min-width: 640px) {
+            #chartWrapper { overflow: visible; }
+            #tradingCanvas, #dailyDone { border-radius: 11px; }
+        }
+        /* Upright iPad: the chart gives up some height so UP and DOWN are on screen without scrolling,
+           and the result card covers the trade ticket instead of the chart */
+        @media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+            #chartWrapper { flex: none; min-height: 0; height: clamp(286px, calc(100vh - 790px), 430px); }
+            #keyHints { display: none; }
+            #outcomeOverlay { position: fixed; left: 1.5rem; right: 1.5rem; bottom: calc(1rem + var(--sab)); width: auto; z-index: 35; max-height: 72vh; overflow-y: auto; }
+            #toastContainer { top: calc(var(--sat) + 8px); bottom: auto; }
+        }
         /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
         @media (max-width: 639px) {
             .mp-rank, .mp-go { display: none; }
@@ -503,7 +516,7 @@
             </div>
 
             <!-- Keyboard Shortcuts Footer Bar -->
-            <div class="hidden sm:flex items-center justify-between text-[11px] text-slate-500 px-1">
+            <div id="keyHints" class="hidden sm:flex items-center justify-between text-[11px] text-slate-500 px-1">
                 <div class="flex items-center gap-4">
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↑</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">W</kbd> Long / Up</span>
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↓</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">S</kbd> Short / Down</span>
