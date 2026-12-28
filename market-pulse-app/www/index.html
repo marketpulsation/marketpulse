@@ -5,6 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>Market Pulse — Interactive Trading Simulator</title>
     <meta name="description" content="Practice reading charts and placing trades with virtual money. Simulated charts, short lessons and a trade journal.">
+    <!-- Browser version only: Safari's App Store bar, and the picture people see when the link is shared -->
+    <meta name="apple-itunes-app" content="app-id=6847442518">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://marketpulsation.github.io/marketpulse/market-pulse-app/www/">
+    <meta property="og:title" content="Market Pulse: long or short?">
+    <meta property="og:description" content="Read the chart, make your call and see what happens next. Free practice with virtual money.">
+    <meta property="og:image" content="https://marketpulsation.github.io/marketpulse/share.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="stylesheet" href="assets/tailwind.css">
     <link rel="stylesheet" href="assets/fonts.css">
 
@@ -4849,6 +4859,15 @@
                 + '<p>' + (FEATURES.liveCrypto ? 'Charts may be simulated or use live crypto prices, but every trade is pretend.' : 'Charts are simulated and every trade is pretend.') + ' Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p>'
                 + '<p class="text-xs text-slate-400">You must be 13 or older. By tapping I agree, you accept the <a href="legal/terms.html" data-legal="terms" class="text-indigo-300 underline underline-offset-2">Terms of Use</a> and <a href="legal/privacy.html" data-legal="privacy" class="text-indigo-300 underline underline-offset-2">Privacy Policy</a>.</p>'
                 + '</div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I agree</button></div></div>';
+            // The browser version starts with one short window. The full guide is one tap away.
+            if (!IN_APP) dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
+                + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Long or short?</h3></div>'
+                + '<div class="px-5 py-2 space-y-3 text-sm text-slate-300 leading-relaxed overflow-y-auto">'
+                + '<p>The chart stops at "now". Tap <strong class="text-emerald-400">UP</strong> if you think price rises next, <strong class="text-rose-400">DOWN</strong> if you think it falls.</p>'
+                + '<p class="text-xs text-slate-400">Pretend money, simulated charts, for learning only. Not financial advice: real trading can lose money. You must be 13 or older. By tapping Start, you accept the <a href="legal/terms.html" data-legal="terms" class="text-indigo-300 underline underline-offset-2">Terms of Use</a> and <a href="legal/privacy.html" data-legal="privacy" class="text-indigo-300 underline underline-offset-2">Privacy Policy</a>.</p>'
+                + '</div><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="#" data-guide class="text-xs text-slate-400 hover:text-slate-200 underline underline-offset-2">How to play</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Start</button></div></div>';
+            const guideLink = dm.querySelector('[data-guide]');
+            if (guideLink) guideLink.addEventListener('click', (e) => { e.preventDefault(); gm.style.zIndex = '65'; gm.classList.remove('hidden'); });
             document.body.appendChild(dm);
             let accepted = false;
             try { accepted = localStorage.getItem('marketPulseAcceptedTerms') === TERMS_VERSION; } catch (e) {}
@@ -4858,10 +4877,10 @@
                     localStorage.removeItem('marketPulseAcceptedDisclaimer'); // replaced by the versioned key above
                 } catch (e) {}
                 dm.classList.add('hidden');
-                if (!seen) gm.classList.remove('hidden');
+                if (!seen && IN_APP) gm.classList.remove('hidden');
             });
             if (!accepted) dm.classList.remove('hidden');
-            else if (!seen) setTimeout(() => gm.classList.remove('hidden'), 600);
+            else if (!seen && IN_APP) setTimeout(() => gm.classList.remove('hidden'), 600);
         })();
 
         // Terms of Use and Privacy Policy viewer. Any element with data-legal="terms" or
@@ -5281,6 +5300,52 @@
                 if (!S.on) return;
                 if (document.visibilityState === 'hidden') { if (S.trade && fresh()) saveTrade(); }
                 else if ((S.ws && S.ws.readyState > 1) || silent(10000)) connect();
+            });
+        })();
+
+        // ==========================================
+        // BROWSER VERSION: share a result, and the way to the iPhone app
+        // ==========================================
+        (function () {
+            if (IN_APP) return;
+            const card = document.getElementById('outcomeOverlay'), footer = document.querySelector('#appFooter a');
+            const link = 'https://marketpulsation.github.io/marketpulse/market-pulse-app/www/';
+            const cls = 'flex-1 py-2 px-3 rounded-lg bg-slate-850 hover:bg-slate-800 text-slate-200 border border-slate-700/80 text-xs font-semibold text-center cursor-pointer';
+            const row = document.createElement('div');
+            row.className = 'flex gap-2 mt-2';
+            const share = document.createElement('button');
+            share.type = 'button';
+            share.id = 'webShare';
+            share.className = cls;
+            share.textContent = 'Share my result';
+            row.append(share);
+            const toApp = (className, text) => {
+                const a = document.createElement('a');
+                a.href = PRO_CONFIG.appStoreUrl;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.className = className;
+                a.textContent = text;
+                return a;
+            };
+            if (!/Android/i.test(navigator.userAgent)) { // the app is for iPhone and iPad
+                row.append(toApp(cls, 'Get the iPhone app'));
+                if (footer) footer.before(toApp(footer.className, 'iPhone app'));
+            }
+            card.append(row);
+            share.addEventListener('click', async () => {
+                const t = game.tradeHistory[0];
+                if (!t) return;
+                const usd = '$' + Math.abs(t.pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), daily = game.currentScenario && game.currentScenario.daily;
+                // The daily chart is the same for everyone, so the text doesn't give away which way it went
+                const text = daily ? 'I ' + (t.isWin ? 'got' : 'missed') + ' today\u2019s Market Pulse chart. Everyone gets the same one. Long or short?'
+                    : 'I went ' + (t.direction === 'UP' ? 'long' : 'short') + ' on ' + t.symbol + ' and ' + (t.isWin ? 'made ' : 'lost ') + usd + ' of practice money on Market Pulse. Long or short, what would you pick?';
+                const said = (s) => { share.textContent = s; setTimeout(() => { share.textContent = 'Share my result'; }, 2000); };
+                if (navigator.share) {
+                    try { await navigator.share({ title: 'Market Pulse', text, url: link }); } catch (e) {} // closed without sharing
+                    return;
+                }
+                try { await navigator.clipboard.writeText(text + ' ' + link); said('Copied'); } catch (e) { said('Couldn\u2019t copy'); }
             });
         })();
 
