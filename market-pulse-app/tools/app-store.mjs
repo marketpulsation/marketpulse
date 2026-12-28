@@ -28,6 +28,8 @@ for (const key of ['whatsNew', 'reviewNotes']) {
     const text = release[key];
     if (typeof text !== 'string' || !text.trim() || text.length > 4000 || /[<>]/.test(text)) fail(`${key} is empty, over 4,000 characters, or has < or > in it.`);
 }
+// The App Store description is optional: without it, the one already on the App Store stays
+if ('description' in release && (typeof release.description !== 'string' || !release.description.trim() || release.description.length > 4000 || /[<>]/.test(release.description))) fail('description is empty, over 4,000 characters, or has < or > in it.');
 if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn't mention ${release.version}.`);
 
 // Codemagic can hand a value over directly, or as @file:<path> or @env:<name>
@@ -171,7 +173,7 @@ if (process.argv[2] === 'prepare') {
     const locales = await api('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
     if (!locales.length) fail('the new version has no languages.');
     for (const l of locales) {
-        await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: release.whatsNew } });
+        await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: release.whatsNew, ...(release.description && { description: release.description }) } });
         console.log(`What's New saved (${l.attributes.locale}).`);
     }
 

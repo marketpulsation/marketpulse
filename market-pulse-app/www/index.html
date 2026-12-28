@@ -1125,14 +1125,28 @@
         //   practice   practice charts, for the day, week and month. The fair one.
         //   live       trades on live prices, for the week
         //   money      everything ever won, from every kind of trade in both accounts, online or not
-        // Practice and live score everyone as if they had $10,000: a trade that makes 2% of the player's
-        // account adds $200, whatever its size. Only the first 20 of each a day count, wins and losses alike.
+        // Practice and live count every trade as the same size, so bet size, leverage and account don't matter.
+        // A typical move for that market and level is worth a set amount (see WORTH), won or lost, and other
+        // moves count in proportion. Harder levels are worth more, because reading them right pays off less often.
+        // Only the first 20 of each a day count, wins and losses alike.
         // Whether a trade counts is decided when it opens, never when its result is known. The Daily Challenge
         // can be known in advance and offline losses can be deleted, so those only count as money.
         // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
         // changing the clock, leaving or reinstalling can't wipe out a bad run.
         const Rank = (() => {
-            const KEY = 'marketPulseRank', STAKE = 10000, DAILY_TRADES = 20, MAX_UNSENT = 3, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
+            const KEY = 'marketPulseRank', DAILY_TRADES = 20, MAX_UNSENT = 3, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
+            // typical: the average move over a trade, for practice in units of the market's own volatility.
+            // Simulated with these numbers, good chart readers on every level reach the month's top 10 about equally.
+            const WORTH = {
+                EASY: { typical: 5.4, dollars: 100 }, MEDIUM: { typical: 5.4, dollars: 150 }, HARD: { typical: 4.3, dollars: 200 },
+                LIVE: { typical: 0.00115, dollars: 100 } // Bitcoin, Ethereum and Solana all move about 0.115% in 5 minutes
+            };
+            const MOST = 3; // one lucky jump counts as at most three typical moves
+            // What a trade is worth. move: the price change as a fraction, plus if it went the player's way
+            const points = (level, move, volatility = 1) => {
+                const w = WORTH[level] || WORTH.MEDIUM;
+                return Math.max(-MOST, Math.min(MOST, move / volatility / w.typical)) * w.dollars;
+            };
             const PERIODS = { // the lists that start again
                 practice: [['day', 'mp_day'], ['week', 'mp_week'], ['month', 'mp_month']],
                 live: [['liveWeek', 'mp_live_week']]
@@ -1142,7 +1156,7 @@
             const num = (v) => (Number.isFinite(v) ? v : 0);
             const unsent = (v) => { // finished trades Apple hasn't counted yet, and a live trade that is still open
                 const list = (q) => (Array.isArray(q) ? q : []).filter(Number.isFinite).slice(0, MAX_UNSENT);
-                const t = v && v.open, ok = t && /^[A-Z0-9]+-USD$/.test(t.product) && t.entry > 0 && t.size > 0 && Number.isFinite(t.endsAt);
+                const t = v && v.open, ok = t && /^[A-Z0-9]+-USD$/.test(t.product) && t.entry > 0 && Number.isFinite(t.endsAt);
                 return { practice: list(v && v.practice), live: list(v && v.live), open: ok ? t : null };
             };
             const read = () => {
@@ -1168,15 +1182,15 @@
                 const ok = reached && navigator.onLine !== false && s.unsent[kind].length < MAX_UNSENT && !(kind === 'live' && s.unsent.open);
                 return ok ? kind : false;
             };
-            const queue = (kind, share) => {
+            const queue = (kind, dollars) => {
                 if (kind === 'live') s.unsent.open = null;
-                if (Number.isFinite(share) && s.unsent[kind].length < MAX_UNSENT) s.unsent[kind].push(Math.max(-1, Math.min(5, share)));
+                if (Number.isFinite(dollars) && s.unsent[kind].length < MAX_UNSENT) s.unsent[kind].push(dollars);
             };
             // For a trade that counted when it opened, even if the player has left since. It waits here until
             // Apple confirms which day it belongs to.
-            const record = (kind, share) => {
+            const record = (kind, dollars) => {
                 if (!plugin()) return;
-                queue(kind, share);
+                queue(kind, dollars);
                 save();
                 sync();
             };
@@ -1192,7 +1206,7 @@
                     const last = rows.filter(c => c[0] <= end).sort((a, b) => b[0] - a[0])[0];
                     if (!last || !(last[4] > 0) || s.unsent.open !== t) return;
                     const move = (last[4] - t.entry) / t.entry * (t.dir === 'UP' ? 1 : -1);
-                    queue('live', t.size * Math.max(-1, move * t.leverage));
+                    queue('live', points('LIVE', move));
                     orphan = false;
                     save();
                 } catch (e) {} finally { clearTimeout(timer); }
@@ -1224,9 +1238,9 @@
                 if (day) {
                     if (!s.liveDay || s.liveDay.start !== day.start) s.liveDay = { start: day.start, trades: 0 };
                     const add = (kind, today) => {
-                        s.unsent[kind].forEach(share => {
+                        s.unsent[kind].forEach(dollars => {
                             if (today.trades >= DAILY_TRADES) return;
-                            PERIODS[kind].forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += share * STAKE; p.trades += 1; } });
+                            PERIODS[kind].forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += dollars; p.trades += 1; } });
                             if (kind === 'live') today.trades += 1; // practice counts on the day's own list
                         });
                         s.unsent[kind] = [];
@@ -1278,8 +1292,27 @@
                 countMoney(fn) { lifetime = fn; },
                 // The app was asleep far past the end of a live trade: look its result up as well
                 lookUpLive() { orphan = !!s.unsent.open; sync(); },
-                counts, record, openLive, sync
+                counts, points, record, openLive, sync
             };
+        })();
+
+        // Apple's own rating request, in the iPhone and iPad app. Everyone is asked the same way: once per version,
+        // a moment after a winning trade, from the 10th trade and the second day of playing on. There is no
+        // question before it and nothing to gain from it.
+        const Rating = (() => {
+            const KEY = 'marketPulseRatingAsked', TRADES = 10, DAYS = 2, WAIT_MS = 2500;
+            const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Review) || null;
+            const asked = () => { try { return localStorage.getItem(KEY) === APP_VERSION; } catch (e) { return true; } };
+            // stats: the achievement counters. calm: true while the player still looks at that result and nothing is open
+            const afterWin = (stats, calm) => {
+                if (!plugin() || asked() || stats.totalTrades < TRADES || stats.daysPlayed < DAYS) return;
+                setTimeout(() => {
+                    if (asked() || !calm()) return; // busy: the next win is another chance
+                    try { localStorage.setItem(KEY, APP_VERSION); } catch (e) { return; }
+                    Promise.resolve(plugin().request()).catch(() => {});
+                }, WAIT_MS);
+            };
+            return { afterWin };
         })();
 
         // Background music: a slow loop of soft chords with the odd quiet bell note on top,
@@ -3629,7 +3662,7 @@
                         movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
                     }, ...state.tradeHistory].slice(0, 50)
                 };
-                return { next, rawMovePct, effectiveReturnPct, pnl, isWin, stake: allocatedCapital };
+                return { next, rawMovePct, directionalMovePct, effectiveReturnPct, pnl, isWin, stake: allocatedCapital };
             }
 
             saveAccount(state = this.accountState()) {
@@ -3668,7 +3701,7 @@
                 });
                 this.applyAccountState(r.next);
                 // A live trade is looked up instead, at the price when its time ran out
-                if (t.ranked === 'practice') Rank.record('practice', r.pnl / pre.balance);
+                if (t.ranked === 'practice') Rank.record('practice', Rank.points(difficulty, r.directionalMovePct, t.volatility));
                 else Rank.sync(); // the money still counts
                 const live = / \(live\)$/.test(String(t.symbol || ''));
                 this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl, fromZero: this.mode === 'zero' });
@@ -4027,7 +4060,7 @@
                 const finalClose = futureCandles[futureCandles.length - 1].close;
                 const trade = {
                     direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
-                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name,
+                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name, volatility: asset.volatility,
                     ranked: !this.currentScenario.daily && Rank.counts('practice')
                 };
                 this.ranked = trade.ranked;
@@ -4082,7 +4115,7 @@
                     difficulty, symbol: asset.symbol, patternName: pattern.name
                 });
                 const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
-                const ranked = this.ranked, share = pnl / this.balance; // before the balance changes
+                const ranked = this.ranked;
                 this.ranked = false;
                 this.applyAccountState(r.next);
                 if (isWin) this.sound.playWin(); else this.sound.playLoss();
@@ -4101,7 +4134,7 @@
                     pnl,
                     fromZero: this.mode === 'zero'
                 });
-                if (ranked) Rank.record(ranked, share); else Rank.sync(); // every win counts as money
+                if (ranked) Rank.record(ranked, ranked === 'live' ? Rank.points('LIVE', r.directionalMovePct) : Rank.points(difficulty, r.directionalMovePct, asset.volatility)); else Rank.sync(); // every win counts as money
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
 
@@ -4111,6 +4144,11 @@
                 this.renderTradeHistory();
                 this.chart.targetsFinal = true; // targets not reached by now are marked missed
                 this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl, r.stake);
+                if (isWin) {
+                    const scenario = this.currentScenario;
+                    Rating.afterWin(this.achievements.stats, () => this.phase === 'RESULT' && this.currentScenario === scenario && document.visibilityState === 'visible'
+                        && !/^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName) && ![...document.querySelectorAll('[role="dialog"]')].some(d => d.offsetParent || d.getClientRects().length));
+                }
             }
 
             // A loss explained in dollars, from the player's own size and leverage
@@ -5139,7 +5177,7 @@
                 S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
                 S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
                 g.ranked = Rank.counts('live');
-                if (g.ranked) Rank.openLive({ product: S.id, dir, entry: S.last, size: g.allocationPct, leverage: g.leverage, endsAt: S.trade.endsAt });
+                if (g.ranked) Rank.openLive({ product: S.id, dir, entry: S.last, endsAt: S.trade.endsAt });
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
@@ -5709,12 +5747,12 @@
         (() => {
             if (!Rank.available()) return;
             const btn = document.getElementById('btnRank');
-            const scale = 'Everyone is scored as if they had $10,000, so a 2% win adds $200 for anyone. Your first ' + Rank.DAILY_TRADES;
+            const same = 'Every trade counts the same, however much you bet. ', first = ' Bigger moves count for more. Your first ' + Rank.DAILY_TRADES;
             const KINDS = {
                 practice: { name: 'Practice', sub: 'The best traders on practice charts', lists: [['mp_day', 'Today'], ['mp_week', 'This week'], ['mp_month', 'This month']],
-                    rules: scale + ' trades a day on practice charts count. The Daily Challenge and trades made offline count under All money.' },
+                    rules: same + 'A typical win adds about $100 on Easy, $150 on Medium and $200 on Hard, and a loss takes off the same.' + first + ' trades a day on practice charts count. The Daily Challenge and trades made offline count under All money.' },
                 live: { name: 'Live', sub: 'The best traders on live prices this week', lists: [['mp_live_week']],
-                    rules: scale + ' trades a day on live prices count.' },
+                    rules: same + 'A typical win adds about $100, and a loss takes off the same.' + first + ' trades a day on live prices count.' },
                 money: { name: 'All money', sub: 'The most practice money won, all time', lists: [['mp_money']],
                     rules: 'Every winning trade adds up here: practice, live, the Daily Challenge and offline, from both accounts. It\u2019s your lifetime money earned, and starting over doesn\u2019t clear it.' }
             };
