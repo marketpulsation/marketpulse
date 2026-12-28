@@ -76,6 +76,17 @@
         .mode-btn[aria-pressed="true"] { color: #6ee7b7; background: rgba(16, 185, 129, .15); border-color: rgba(16, 185, 129, .4); }
         .mode-btn[data-mode="zero"][aria-pressed="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
 
+        .mode-btn { white-space: nowrap; }
+        #modeRow:not(:has(> :not(.hidden))) { display: none; }
+        #btnRank { flex: none; padding: 0 12px; border: 1px solid rgba(245, 158, 11, .4); border-radius: 8px; background: rgba(245, 158, 11, .15); color: #fcd34d; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+        #btnRank.hidden { display: none; }
+        @media (max-width: 374px) { .mode-btn { padding-left: 4px; padding-right: 4px; font-size: 11px; } #btnRank { padding: 0 8px; font-size: 11px; } }
+        .rank-tab { flex: 1 1 0; padding: 6px 4px; border: 1px solid transparent; border-radius: 6px; font-size: 12px; font-weight: 600; color: #94a3b8; cursor: pointer; white-space: nowrap; }
+        .rank-tab[aria-selected="true"] { color: #fcd34d; background: rgba(245, 158, 11, .2); border-color: rgba(245, 158, 11, .4); }
+        .rank-row { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid #1e293b; background: rgba(2, 6, 23, .6); font-size: 13px; }
+        .rank-row.me { border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .12); }
+        .rank-row > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
         #btnSkipSetup:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-long:disabled, .btn-short:disabled {
             opacity: 0.45;
@@ -149,8 +160,11 @@
             header > div { padding-top: 8px !important; padding-bottom: 8px !important; gap: 8px !important; }
             header > div > div:first-child { width: 100%; flex-wrap: nowrap !important; justify-content: space-between; }
             header h1 { white-space: nowrap; font-size: 15px; }
-            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; }
+            #marketSelector { min-width: 0; flex: 0 1 180px; text-overflow: ellipsis; padding-left: 8px; padding-right: 8px; } /* full market names fit */
             #hudBar > div { padding-top: 4px; padding-bottom: 4px; }
+            /* leave room for the full market names on narrow phones */
+            @media (max-width: 385px) { #simBadge { display: none; } }
+            @media (max-width: 350px) { header h1.text-base { font-size: 13px; } #marketSelector { font-size: 11px; } }
 
             main { padding-top: 8px !important; padding-bottom: 12px !important; }
             #appFooter { padding-bottom: calc(var(--dockH, 130px) + 16px); }
@@ -193,6 +207,19 @@
         @media (min-width: 640px) and (max-width: 1023px) {
             #hudBar { flex-wrap: wrap; justify-content: flex-start; overflow: visible; }
             .mp-rank { display: none; }
+        }
+        /* Bigger screens: the result card can be taller than the chart, so it may rise above it instead of being cut off */
+        @media (min-width: 640px) {
+            #chartWrapper { overflow: visible; }
+            #tradingCanvas, #dailyDone { border-radius: 11px; }
+        }
+        /* Upright iPad: the chart gives up some height so UP and DOWN are on screen without scrolling,
+           and the result card covers the trade ticket instead of the chart */
+        @media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+            #chartWrapper { flex: none; min-height: 0; height: clamp(286px, calc(100vh - 790px), 430px); }
+            #keyHints { display: none; }
+            #outcomeOverlay { position: fixed; left: 1.5rem; right: 1.5rem; bottom: calc(1rem + var(--sab)); width: auto; z-index: 35; max-height: 72vh; overflow-y: auto; }
+            #toastContainer { top: calc(var(--sat) + 8px); bottom: auto; }
         }
         /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
         @media (max-width: 639px) {
@@ -260,7 +287,7 @@
                     <div>
                         <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-none flex items-center gap-1.5">
                             MARKET PULSE
-                            <span class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">SIM</span>
+                            <span id="simBadge" class="text-[10px] font-mono uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700">SIM</span>
                         </h1>
                         <p class="text-[11px] text-slate-400 hidden sm:block">Price Action & Risk Trainer</p>
                     </div>
@@ -269,10 +296,10 @@
                 <!-- Market Profile Selector -->
                 <div class="h-6 w-[1px] bg-slate-800 hidden md:block"></div>
                 <select id="marketSelector" aria-label="Market Profile" class="bg-slate-850 hover:bg-slate-800 text-slate-200 text-xs sm:text-sm font-medium rounded-lg px-2.5 py-1.5 border border-slate-700 focus:outline-none focus:border-emerald-500 transition cursor-pointer">
-                    <option value="MIX">🌐 Random Market Mix</option>
-                    <option value="TECH">💻 Tech Stocks (NVDA / AAPL)</option>
-                    <option value="CRYPTO">⚡ Crypto Volatility (BTC / SOL)</option>
-                    <option value="FOREX">💱 Forex Majors (EUR / USD)</option>
+                    <option value="MIX">🌐 Random Mix</option>
+                    <option value="TECH">💻 Tech Stocks</option>
+                    <option value="CRYPTO">⚡ Crypto</option>
+                    <option value="FOREX">💱 Forex</option>
                     <option value="DAILY">📅 Daily Challenge</option>
                 </select>
 
@@ -309,7 +336,7 @@
                     <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Streak</div>
                     <div class="font-mono text-sm sm:text-base font-bold text-amber-400 flex items-center gap-1">
                         <span id="hudStreak">0</span>
-                        <span class="text-xs text-slate-500 font-normal" id="hudBestStreak" title="Best Streak">(0)</span>
+                        <span class="text-slate-500 font-normal" style="font-size: 0.86em" id="hudBestStreak" title="Best Streak">(0)</span>
                     </div>
                 </div>
 
@@ -319,11 +346,11 @@
                         <svg class="w-4 h-4 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                         </svg>
-                        <span class="hidden lg:inline">Achievements</span>
+                        <span class="sr-only lg:not-sr-only">Achievements</span>
                         <span id="hudAchievementCount" class="font-mono bg-slate-950/80 px-1.5 py-0.5 rounded text-[11px] text-amber-300 border border-amber-500/30">0/10</span>
                     </button>
 
-                    <button id="btnSoundToggle" title="Sound and vibration" aria-label="Sound and vibration" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
+                    <button id="btnSoundToggle" title="Sound" aria-label="Sound" class="p-2 rounded-lg bg-slate-850 hover:bg-slate-800 border border-slate-700/80 text-slate-300 transition cursor-pointer">
                         <svg id="iconSoundOn" class="w-4 h-4 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
                         </svg>
@@ -348,9 +375,12 @@
         <section class="lg:col-span-8 flex flex-col gap-3">
             
             <!-- Mode switch: the main account, or the separate Start from zero account -->
-            <div id="modeSwitch" class="hidden flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
+            <div id="modeRow" class="flex items-stretch gap-2">
+            <div id="modeSwitch" class="hidden flex-1 flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="group" aria-label="Game mode">
                 <button type="button" data-mode="standard" class="mode-btn" aria-pressed="true">Main account</button>
                 <button type="button" data-mode="zero" class="mode-btn" aria-pressed="false">Start from zero</button>
+            </div>
+            <button type="button" id="btnRank" class="hidden" aria-label="Leaderboard"><span aria-hidden="true">🏆</span> Ranks</button>
             </div>
 
             <!-- Chart Header Toolbar -->
@@ -420,7 +450,7 @@
             <div id="toolStrip" class="flex flex-wrap items-center gap-1.5"></div>
 
             <div id="chartWrapper" class="relative bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl flex-1 min-h-[340px] sm:min-h-[430px]">
-                <canvas id="tradingCanvas" class="block w-full h-full cursor-crosshair"></canvas>
+                <canvas id="tradingCanvas" role="img" aria-label="Price chart" class="block w-full h-full cursor-crosshair"></canvas>
 
                 <!-- Floating Crosshair OHLC Tooltip -->
                 <div id="ohlcTooltip" class="pointer-events-none absolute top-3 left-3 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-slate-300 flex flex-wrap gap-x-3 gap-y-1 opacity-0 transition-opacity duration-150">
@@ -478,6 +508,8 @@
                         </div>
                     </div>
 
+                    <p id="outcomeWhy" class="hidden text-xs text-slate-200 leading-relaxed bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5 mb-2.5"><strong class="text-rose-400">Why did I lose?</strong> <span id="outcomeWhyText"></span></p>
+
                     <p id="outcomeTargets" class="hidden text-xs font-semibold text-slate-200 bg-slate-900/90 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
 
                     <p id="outcomeDaily" class="hidden text-xs font-semibold text-indigo-200 bg-indigo-500/10 border border-indigo-500/30 rounded-lg px-2.5 py-1.5 mb-2.5"></p>
@@ -494,7 +526,7 @@
             </div>
 
             <!-- Keyboard Shortcuts Footer Bar -->
-            <div class="hidden sm:flex items-center justify-between text-[11px] text-slate-500 px-1">
+            <div id="keyHints" class="hidden sm:flex items-center justify-between text-[11px] text-slate-500 px-1">
                 <div class="flex items-center gap-4">
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↑</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">W</kbd> Long / Up</span>
                     <span><kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">↓</kbd> or <kbd class="px-1.5 py-0.5 bg-slate-900 border border-slate-800 rounded text-slate-400 font-mono">S</kbd> Short / Down</span>
@@ -613,7 +645,7 @@
     </footer>
 
     <!-- BANKRUPTCY / RESET MODAL (Custom non-alert dialog) -->
-    <div id="customModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+    <div id="customModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl animate-outcome">
             <div class="w-12 h-12 rounded-xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4">
                 <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -633,7 +665,7 @@
     </div>
 
     <!-- ACHIEVEMENTS TROPHY MODAL -->
-    <div id="achievementsModal" role="dialog" aria-modal="true" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
+    <div id="achievementsModal" role="dialog" aria-modal="true" aria-label="Achievements" class="hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4">
         <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full max-h-[86vh] flex flex-col shadow-2xl animate-outcome overflow-hidden">
             <!-- Modal Header -->
             <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-900">
@@ -732,11 +764,31 @@
         // ==========================================
         // 1. SOUND ENGINE (Web Audio)
         // ==========================================
+        // Vibration has its own switch in the tools, separate from sound. Anyone who had muted the app
+        // before the switch existed (muting used to turn off both) keeps vibration off.
+        const Vibration = {
+            KEY: 'marketPulseVibration',
+            on: true,
+            plugin: () => window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics,
+            load() {
+                try {
+                    const v = localStorage.getItem(this.KEY);
+                    this.on = v ? v !== 'off' : localStorage.getItem('marketPulseSound') !== 'off';
+                    if (!v) localStorage.setItem(this.KEY, this.on ? 'on' : 'off');
+                } catch (e) {}
+            },
+            set(on) {
+                this.on = on;
+                try { localStorage.setItem(this.KEY, on ? 'on' : 'off'); } catch (e) {}
+            }
+        };
+        Vibration.load();
+
         // Native haptics (no-op in a normal browser)
         function haptic(kind) {
             try {
-                const H = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Haptics;
-                if (!H) return;
+                const H = Vibration.plugin();
+                if (!H || !Vibration.on) return;
                 if (kind === 'win') H.notification({ type: 'SUCCESS' });
                 else if (kind === 'loss') H.notification({ type: 'WARNING' });
                 else H.impact({ style: 'LIGHT' });
@@ -810,7 +862,7 @@
         // keeps Pro working offline, and never past the expiry date Apple reported.
         // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
         // project, so the update heads-up knows when the App Store has something newer.
-        const APP_VERSION = '1.0.1';
+        const APP_VERSION = '1.0.2';
 
         // Live crypto is in the iPhone and iPad app only for now. Set this to true to bring it back to the
         // browser version.
@@ -824,7 +876,10 @@
             startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
             dailyChallenge: true,
             priceTargets: true,    // Target tool on the live charts
-            moreAchievements: true // 100 achievements in 16 families. Off: the ten from 1.0
+            moreAchievements: true, // 100 achievements in 16 families. Off: the ten from 1.0
+            leaderboard: true,      // Game Center lists, iPhone and iPad app only
+            winRates: true,         // win rate on Easy, Medium, Hard and live charts, in the Trade Journal
+            tradeReplays: true      // play any finished trade back, from the result card or the journal
         };
 
         const PRO_CONFIG = {
@@ -1073,6 +1128,203 @@
 
         const NOTE = { A4: 440, Bb3: 233.08, B5: 987.77, C5: 523.25, D6: 1174.66, E5: 659.25, Eb4: 311.13, G5: 783.99, G6: 1567.98 };
 
+        // ==========================================
+        // LEADERBOARD SCORES (Game Center)
+        // ==========================================
+        // Three categories, so every kind of money counts somewhere:
+        //   practice   practice charts, for the day, week and month. The fair one.
+        //   live       trades on live prices, for the week
+        //   money      everything ever won, from every kind of trade in both accounts, online or not
+        // Practice and live count every trade as the same size, so bet size, leverage and account don't matter.
+        // A typical move for that market and level is worth a set amount (see WORTH), won or lost, and other
+        // moves count in proportion. Harder levels are worth more, because reading them right pays off less often.
+        // Only the first 20 of each a day count, wins and losses alike.
+        // Whether a trade counts is decided when it opens, never when its result is known. The Daily Challenge
+        // can be known in advance and offline losses can be deleted, so those only count as money.
+        // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
+        // changing the clock, leaving or reinstalling can't wipe out a bad run.
+        const Rank = (() => {
+            const KEY = 'marketPulseRank', DAILY_TRADES = 20, MAX_UNSENT = 3, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
+            // typical: the average move over a trade, for practice in units of the market's own volatility.
+            // Simulated with these numbers, good chart readers on every level reach the month's top 10 about equally.
+            const WORTH = {
+                EASY: { typical: 5.4, dollars: 100 }, MEDIUM: { typical: 5.4, dollars: 150 }, HARD: { typical: 4.3, dollars: 200 },
+                LIVE: { typical: 0.00115, dollars: 100 } // Bitcoin, Ethereum and Solana all move about 0.115% in 5 minutes
+            };
+            const MOST = 3; // one lucky jump counts as at most three typical moves
+            // What a trade is worth. move: the price change as a fraction, plus if it went the player's way
+            const points = (level, move, volatility = 1) => {
+                const w = WORTH[level] || WORTH.MEDIUM;
+                return Math.max(-MOST, Math.min(MOST, move / volatility / w.typical)) * w.dollars;
+            };
+            const PERIODS = { // the lists that start again
+                practice: [['day', 'mp_day'], ['week', 'mp_week'], ['month', 'mp_month']],
+                live: [['liveWeek', 'mp_live_week']]
+            };
+            const LISTS = [...PERIODS.practice, ...PERIODS.live];
+            const plugin = () => (FEATURES.leaderboard && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter) || null;
+            const num = (v) => (Number.isFinite(v) ? v : 0);
+            const unsent = (v) => { // finished trades Apple hasn't counted yet, and a live trade that is still open
+                const list = (q) => (Array.isArray(q) ? q : []).filter(Number.isFinite).slice(0, MAX_UNSENT);
+                const t = v && v.open, ok = t && /^[A-Z0-9]+-USD$/.test(t.product) && t.entry > 0 && Number.isFinite(t.endsAt);
+                return { practice: list(v && v.practice), live: list(v && v.live), open: ok ? t : null };
+            };
+            const read = () => {
+                const v = SecureStore.get(KEY) || {}, out = { joined: v.joined === true, player: typeof v.player === 'string' ? v.player : '', unsent: unsent(v.unsent), others: {}, periods: {}, liveDay: null, money: null };
+                Object.entries(v.others || {}).forEach(([k, u]) => { out.others[k] = unsent(u); });
+                LISTS.forEach(([k]) => {
+                    const p = v.periods && v.periods[k];
+                    if (p && Number.isFinite(p.start)) out.periods[k] = { start: p.start, score: num(p.score), trades: num(p.trades), sent: num(p.sent) };
+                });
+                if (v.liveDay && Number.isFinite(v.liveDay.start)) out.liveDay = { start: v.liveDay.start, trades: num(v.liveDay.trades) };
+                if (v.money) out.money = { base: num(v.money.base), sent: num(v.money.sent) };
+                return out;
+            };
+            let s = read(), signedIn = false, reached = false, running = null, again = false, lifetime = () => 0;
+            // A live trade left open by the last run of the app: its result is looked up, not taken from the save
+            let orphan = !!s.unsent.open;
+            const save = () => SecureStore.set(KEY, s);
+
+            // Asked when a trade opens. 'practice', 'live', or false if it only counts as money.
+            const counts = (kind) => {
+                if (!s.joined || !plugin()) return false;
+                if (!reached) sync(); // try again for the next trade
+                const ok = reached && navigator.onLine !== false && s.unsent[kind].length < MAX_UNSENT && !(kind === 'live' && s.unsent.open);
+                return ok ? kind : false;
+            };
+            const queue = (kind, dollars) => {
+                if (kind === 'live') s.unsent.open = null;
+                if (Number.isFinite(dollars) && s.unsent[kind].length < MAX_UNSENT) s.unsent[kind].push(dollars);
+            };
+            // For a trade that counted when it opened, even if the player has left since. It waits here until
+            // Apple confirms which day it belongs to.
+            const record = (kind, dollars) => {
+                if (!plugin()) return;
+                queue(kind, dollars);
+                save();
+                sync();
+            };
+            // A live trade is written down the moment it opens, so closing the app can't undo it
+            const openLive = (t) => { s.unsent.open = t; save(); };
+            // Its result when the app wasn't there to see it: Coinbase's price for the minute it ended
+            const lookUp = async () => {
+                const t = s.unsent.open, iso = (ms) => new Date(ms).toISOString(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+                try {
+                    const res = await fetch('https://api.exchange.coinbase.com/products/' + t.product + '/candles?granularity=60&start=' + iso(t.endsAt - 900000) + '&end=' + iso(t.endsAt + 600000), { signal: stop.signal });
+                    const rows = res.ok ? await res.json() : [], end = Math.floor(t.endsAt / 60000) * 60;
+                    if (!rows.some(c => c[0] > end)) return; // it hasn't ended yet
+                    const last = rows.filter(c => c[0] <= end).sort((a, b) => b[0] - a[0])[0];
+                    if (!last || !(last[4] > 0) || s.unsent.open !== t) return;
+                    const move = (last[4] - t.entry) / t.entry * (t.dir === 'UP' ? 1 : -1);
+                    queue('live', points('LIVE', move));
+                    orphan = false;
+                    save();
+                } catch (e) {} finally { clearTimeout(timer); }
+            };
+
+            const run = async () => {
+                const gc = plugin(), who = await gc.signIn();
+                signedIn = !!who.signedIn;
+                if (!signedIn) return false;
+                if (s.player && s.player !== who.player) { // another Game Center account: each keeps its own unsent trades
+                    s.others[s.player] = s.unsent;
+                    s.unsent = s.others[who.player] || unsent();
+                    delete s.others[who.player];
+                    orphan = !!s.unsent.open;
+                    s.periods = {}; s.liveDay = null; s.money = null;
+                }
+                s.player = who.player;
+                if (orphan && s.unsent.open) await lookUp();
+                const { boards } = await gc.boards({ ids: [...LISTS.map(l => l[1]), MONEY] });
+                LISTS.forEach(([k, id]) => {
+                    const b = boards.find(x => x.id === id);
+                    if (!b) return;
+                    let p = s.periods[k];
+                    if (!p || p.start !== b.start) p = s.periods[k] = { start: b.start, score: 0, trades: 0, sent: 0 };
+                    // Apple has counted more trades than this phone: a reinstall, or another device
+                    if (num(b.trades) > p.trades) { p.score = num(b.score); p.trades = p.sent = b.trades; }
+                });
+                const day = s.periods.day;
+                if (day) {
+                    if (!s.liveDay || s.liveDay.start !== day.start) s.liveDay = { start: day.start, trades: 0 };
+                    const add = (kind, today) => {
+                        s.unsent[kind].forEach(dollars => {
+                            if (today.trades >= DAILY_TRADES) return;
+                            PERIODS[kind].forEach(([k]) => { const p = s.periods[k]; if (p) { p.score += dollars; p.trades += 1; } });
+                            if (kind === 'live') today.trades += 1; // practice counts on the day's own list
+                        });
+                        s.unsent[kind] = [];
+                    };
+                    add('practice', day);
+                    add('live', s.liveDay);
+                }
+                const purse = boards.find(b => b.id === MONEY), won = Math.floor(lifetime());
+                // First time here with less than Apple has: a reinstall, so go on from Apple's number
+                if (purse && !s.money) s.money = { base: Math.max(0, num(purse.score) - won), sent: num(purse.score) };
+                save();
+                const scores = LISTS.filter(([k, id]) => s.periods[k] && s.periods[k].sent !== s.periods[k].trades && boards.some(b => b.id === id))
+                    .map(([k, id]) => ({ p: s.periods[k], id, score: Math.round(s.periods[k].score), trades: s.periods[k].trades }));
+                const money = purse ? Math.min(MAX_MONEY, s.money.base + won) : 0;
+                if (purse && money > s.money.sent) scores.push({ id: MONEY, score: money, trades: 0 });
+                if (scores.length) {
+                    await gc.submit({ scores: scores.map(({ id, score, trades }) => ({ id, score, trades })) });
+                    scores.forEach(x => { if (x.p) x.p.sent = x.trades; else s.money.sent = x.score; });
+                    save();
+                }
+                return true;
+            };
+            // One at a time. A trade that finishes meanwhile is picked up by one more round.
+            const sync = () => {
+                if (!s.joined || !plugin()) return Promise.resolve(false);
+                if (running) { again = true; return running; }
+                running = (async () => {
+                    let ok = false;
+                    do { again = false; try { ok = await run(); } catch (e) { ok = false; } reached = ok; } while (again);
+                    return ok;
+                })().finally(() => { running = null; });
+                return running;
+            };
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); });
+            window.addEventListener('online', sync);
+
+            return {
+                DAILY_TRADES,
+                available: () => !!plugin(),
+                joined: () => s.joined,
+                signedIn: () => signedIn,
+                today: (kind) => {
+                    const t = kind === 'live' ? s.liveDay : s.periods.day;
+                    return Math.min(DAILY_TRADES, (t ? t.trades : 0) + s.unsent[kind].length);
+                },
+                join() { s.joined = true; save(); return sync(); },
+                leave() { s.joined = false; save(); }, // unsent trades stay, and are sent if the player joins again
+                entries: (id) => plugin().entries({ id, count: 25 }),
+                countMoney(fn) { lifetime = fn; },
+                // The app was asleep far past the end of a live trade: look its result up as well
+                lookUpLive() { orphan = !!s.unsent.open; sync(); },
+                counts, points, record, openLive, sync
+            };
+        })();
+
+        // Apple's own rating request, in the iPhone and iPad app. Everyone is asked the same way: once per version,
+        // a moment after a winning trade, from the 10th trade and the second day of playing on. There is no
+        // question before it and nothing to gain from it.
+        const Rating = (() => {
+            const KEY = 'marketPulseRatingAsked', TRADES = 10, DAYS = 2, WAIT_MS = 2500;
+            const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Review) || null;
+            const asked = () => { try { return localStorage.getItem(KEY) === APP_VERSION; } catch (e) { return true; } };
+            // stats: the achievement counters. calm: true while the player still looks at that result and nothing is open
+            const afterWin = (stats, calm) => {
+                if (!plugin() || asked() || stats.totalTrades < TRADES || stats.daysPlayed < DAYS) return;
+                setTimeout(() => {
+                    if (asked() || !calm()) return; // busy: the next win is another chance
+                    try { localStorage.setItem(KEY, APP_VERSION); } catch (e) { return; }
+                    Promise.resolve(plugin().request()).catch(() => {});
+                }, WAIT_MS);
+            };
+            return { afterWin };
+        })();
+
         // Background music: a slow loop of soft chords with the odd quiet bell note on top,
         // made on the fly so it adds no audio files. Notes are MIDI numbers.
         const MUSIC = {
@@ -1216,10 +1468,10 @@
                 });
             }
 
-            // Muting turns off sound and vibration
+            // Muting turns off sound and music. Vibration has its own switch.
             playClick() {
-                if (!this.enabled) return;
                 haptic('click');
+                if (!this.enabled) return;
                 this.play([['C5', 0, 0.06]]);
             }
 
@@ -1229,20 +1481,20 @@
             }
 
             playWin() {
-                if (!this.enabled) return;
                 haptic('win');
+                if (!this.enabled) return;
                 this.play([['C5', 0, 0.12], ['E5', 0.07, 0.12], ['G5', 0.14, 0.25]]);
             }
 
             playLoss() {
-                if (!this.enabled) return;
                 haptic('loss');
+                if (!this.enabled) return;
                 this.play([['Eb4', 0, 0.12], ['Bb3', 0.09, 0.25]]);
             }
 
             playAchievement() {
-                if (!this.enabled) return;
                 haptic('win');
+                if (!this.enabled) return;
                 this.play([['G5', 0, 0.12], ['B5', 0.07, 0.12], ['D6', 0.14, 0.12], ['G6', 0.21, 0.25]]);
             }
         }
@@ -1388,7 +1640,13 @@
                         lifetimeEarned: 0,
                         lifetimeLost: 0,
                         lifetimeSince: '',
-                        lifetimeSeeded: false
+                        lifetimeSeeded: false,
+                        // Trades and wins on each difficulty, with live charts on their own. Kept through resets
+                        rateTrades_EASY: 0, rateWins_EASY: 0,
+                        rateTrades_MEDIUM: 0, rateWins_MEDIUM: 0,
+                        rateTrades_HARD: 0, rateWins_HARD: 0,
+                        rateTrades_LIVE: 0, rateWins_LIVE: 0,
+                        rateSeeded: false
                     }
                 };
             }
@@ -1419,8 +1677,8 @@
 
             resetAll() {
                 const def = this.getDefaultState();
-                // Lifetime money isn't an achievement, so it stays
-                ['lifetimeEarned', 'lifetimeLost', 'lifetimeSince', 'lifetimeSeeded'].forEach(k => { def.stats[k] = this.stats[k]; });
+                // Lifetime money and win rates aren't achievements, so they stay
+                Object.keys(def.stats).filter(k => /^(lifetime|rate)/.test(k)).forEach(k => { def.stats[k] = this.stats[k]; });
                 def.stats.seeded = true; // a reset starts from zero, so don't bring back the account's old wins
                 this.unlocked = def.unlocked;
                 this.stats = def.stats;
@@ -1452,6 +1710,30 @@
                 const diff = Number.isFinite(balance) && Number.isFinite(start) ? balance - start : 0;
                 if (diff > 0) this.stats.lifetimeEarned += diff; else this.stats.lifetimeLost -= diff;
                 this.save();
+            }
+
+            // Win rates start with the trades still in the saved account's list. Called after a trade that was
+            // cut off has been settled, so that trade is in the list too: set the counts, don't add to them
+            seedRates(trades) {
+                if (this.stats.rateSeeded) return;
+                this.stats.rateSeeded = true;
+                AchievementManager.RATES.forEach(k => {
+                    const list = trades.filter(t => AchievementManager.rateKey(t.difficulty, / \(live\)$/.test(String(t.symbol || ''))) === k);
+                    this.stats['rateTrades_' + k] = list.length;
+                    this.stats['rateWins_' + k] = list.filter(t => t.isWin === true).length;
+                });
+                this.save();
+            }
+
+            static RATES = ['EASY', 'MEDIUM', 'HARD', 'LIVE'];
+            // Difficulty doesn't change live prices, so live trades are counted on their own
+            static rateKey(difficulty, live) { return live ? 'LIVE' : ['EASY', 'HARD'].includes(difficulty) ? difficulty : 'MEDIUM'; }
+
+            winRates() {
+                return AchievementManager.RATES.map(k => {
+                    const trades = this.stats['rateTrades_' + k], wins = Math.min(trades, this.stats['rateWins_' + k]);
+                    return { key: k, trades, wins, pct: trades > 0 ? Math.round(wins / trades * 100) : null };
+                });
             }
 
             // Lessons are counted once each (by number), Explain once per chart, notes once per trade
@@ -1492,6 +1774,9 @@
                     if (!this.stats.lifetimeSince) this.stats.lifetimeSince = MarketPulseGame.today();
                 }
                 if (isWin) this.stats.totalWins += 1; else this.stats.totalLosses += 1;
+                const rate = AchievementManager.rateKey(difficulty, live);
+                this.stats['rateTrades_' + rate] += 1;
+                if (isWin) this.stats['rateWins_' + rate] += 1;
                 const d = new Date(), day = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
                 if (day > this.stats.lastDay) { this.stats.lastDay = day; this.stats.daysPlayed += 1; }
                 if (streak > this.stats.bestStreak) {
@@ -2498,13 +2783,12 @@
                 const indexToX = (i) => padLeft + (i - viewStart + 0.5) * slotWidth;
                 this.layout = { padLeft, padTop, priceHeight, plotWidth, slotWidth, start: viewStart, minPrice, maxPrice };
 
-                // 1. Horizontal Grid & Price Axis Labels
+                // 1. Horizontal Grid (its price labels are drawn after the price tags, see 8)
                 ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
                 ctx.lineWidth = 1;
-                ctx.font = '11px "JetBrains Mono", monospace';
-                ctx.fillStyle = '#64748b';
                 ctx.textAlign = 'left';
 
+                const axisLabels = [], axisTags = [];
                 const gridSteps = 5;
                 for (let g = 0; g <= gridSteps; g++) {
                     const priceVal = minPrice + ((maxPrice - minPrice) * g) / gridSteps;
@@ -2515,7 +2799,7 @@
                     ctx.lineTo(w - padRight, y);
                     ctx.stroke();
 
-                    ctx.fillText(this.formatPrice(priceVal), w - padRight + 6, y + 4);
+                    axisLabels.push([this.formatPrice(priceVal), y]);
                 }
 
                 // Everything from here to the entry line stays inside the plot area when zoomed
@@ -2745,6 +3029,7 @@
                 [...this.drawings, ...(this.draft ? [this.draft] : [])].filter(d => d.type === 'hline').forEach(d => {
                     const ay = priceToY(d.a.price);
                     if (ay < padTop || ay > padTop + priceHeight) return;
+                    axisTags.push(ay);
                     ctx.fillStyle = '#b45309'; ctx.fillRect(rightX + 2, ay - 9, padRight - 4, 18);
                     tag(this.formatPrice(d.a.price), rightX + 6, ay + 3.5, '#fff');
                 });
@@ -2763,6 +3048,7 @@
                     ctx.stroke();
 
                     // Entry Tag on Right Axis
+                    axisTags.push(entryY);
                     ctx.fillStyle = isLong ? '#059669' : '#e11d48';
                     ctx.fillRect(w - padRight + 2, entryY - 9, padRight - 4, 18);
                     ctx.fillStyle = '#ffffff';
@@ -2778,13 +3064,23 @@
 
                 ctx.save();
                 ctx.fillStyle = lastIsUp ? '#10b981' : '#f43f5e';
+                axisTags.push(lastY);
                 ctx.fillRect(w - padRight + 2, lastY - 9, padRight - 4, 18);
                 ctx.fillStyle = '#090d16';
                 ctx.font = 'bold 10px "JetBrains Mono", monospace';
                 ctx.fillText(this.formatPrice(latestCandle.close), w - padRight + 6, lastY + 3.5);
                 ctx.restore();
 
-                // 8. Interactive Crosshair
+                // 8. Price Axis Labels, except where a price tag would cover part of one
+                const longest = Math.max(...axisLabels.map(([text]) => text.length));
+                ctx.font = (longest > 9 ? 10 : 11) + 'px "JetBrains Mono", monospace'; // 100,000.00 and up needs the smaller size to fit
+                ctx.fillStyle = '#64748b';
+                ctx.textAlign = 'left';
+                axisLabels.forEach(([text, y]) => {
+                    if (!axisTags.some(t => Math.abs(t - y) < 16)) ctx.fillText(text, w - padRight + 6, y + 4);
+                });
+
+                // 9. Interactive Crosshair
                 if (this.hoverIndex >= 0 && this.candles[this.hoverIndex]) {
                     const hx = indexToX(this.hoverIndex);
                     const hy = Math.min(Math.max(this.mouseY, padTop), padTop + priceHeight);
@@ -2852,6 +3148,7 @@
                 this.achievements.seedFromAccount(this.wins, this.losses);
                 this.achievements.seedLifetime(this.balance, this.initialBalance);
                 this.settlePendingTrade();
+                this.achievements.seedRates([...this.tradeHistory, ...((this.parked && this.parked.tradeHistory) || [])]);
                 this.firstLoad = true;
                 this.initUI();
                 this.achievements.updateBadgeCount();
@@ -3119,9 +3416,12 @@
                 // Sound Toggle
                 const syncSoundIcon = () => {
                     document.getElementById('iconSoundOn').classList.toggle('hidden', !this.sound.enabled);
+                    document.getElementById('btnSoundToggle').setAttribute('aria-pressed', String(this.sound.enabled)); // VoiceOver says whether it's on
                     document.getElementById('iconSoundOff').classList.toggle('hidden', this.sound.enabled);
                 };
                 syncSoundIcon();
+                window.addEventListener('resize', () => this.fitHud());
+                if (document.fonts) document.fonts.ready.then(() => this.fitHud());
                 document.getElementById('btnSoundToggle').addEventListener('click', () => {
                     this.sound.setEnabled(!this.sound.enabled);
                     try { localStorage.setItem('marketPulseSound', this.sound.enabled ? 'on' : 'off'); } catch (e) {}
@@ -3372,7 +3672,7 @@
                         movePct: rawMovePct * 100, pnl, isWin, patternName: t.patternName
                     }, ...state.tradeHistory].slice(0, 50)
                 };
-                return { next, rawMovePct, effectiveReturnPct, pnl, isWin };
+                return { next, rawMovePct, directionalMovePct, effectiveReturnPct, pnl, isWin, stake: allocatedCapital };
             }
 
             saveAccount(state = this.accountState()) {
@@ -3410,6 +3710,9 @@
                     ...t, difficulty, symbol: String(t.symbol || 'Trade').slice(0, 24), patternName: 'Settled after the app closed'
                 });
                 this.applyAccountState(r.next);
+                // A live trade is looked up instead, at the price when its time ran out
+                if (t.ranked === 'practice') Rank.record('practice', Rank.points(difficulty, r.directionalMovePct, t.volatility));
+                else Rank.sync(); // the money still counts
                 const live = / \(live\)$/.test(String(t.symbol || ''));
                 this.achievements.recordTradeOutcome({ isWin: r.isWin, balance: this.balance, streak: this.streak, allocationPct: t.allocationPct, leverage: t.leverage, difficulty, usedHint: true, market: AchievementManager.marketOf(t.symbol, live), live, pnl: r.pnl, fromZero: this.mode === 'zero' });
                 this.saveAccount();
@@ -3767,8 +4070,10 @@
                 const finalClose = futureCandles[futureCandles.length - 1].close;
                 const trade = {
                     direction, entryPrice, exitPrice: finalClose, allocationPct: this.allocationPct, leverage: this.leverage,
-                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name
+                    difficulty: this.currentScenario.difficulty, symbol: asset.symbol, patternName: pattern.name, volatility: asset.volatility,
+                    ranked: !this.currentScenario.daily && Rank.counts('practice')
                 };
+                this.ranked = trade.ranked;
                 const pre = this.beginTrade(trade, finalClose);
                 if (this.currentScenario.daily) this.recordDaily(this.currentScenario.daily, MarketPulseGame.settle(pre, trade), direction);
 
@@ -3820,6 +4125,8 @@
                     difficulty, symbol: asset.symbol, patternName: pattern.name
                 });
                 const { rawMovePct, effectiveReturnPct, pnl, isWin } = r;
+                const ranked = this.ranked;
+                this.ranked = false;
                 this.applyAccountState(r.next);
                 if (isWin) this.sound.playWin(); else this.sound.playLoss();
 
@@ -3837,6 +4144,7 @@
                     pnl,
                     fromZero: this.mode === 'zero'
                 });
+                if (ranked) Rank.record(ranked, ranked === 'live' ? Rank.points('LIVE', r.directionalMovePct) : Rank.points(difficulty, r.directionalMovePct, asset.volatility)); else Rank.sync(); // every win counts as money
 
                 if (this.hooks.progress) this.hooks.progress.award({ isWin, streak: this.streak, usedHint: this.hintUsedThisRound || this.chart.showHint, exposure: this.allocationPct * this.leverage });
 
@@ -3845,10 +4153,27 @@
                 this.updateTicketUI();
                 this.renderTradeHistory();
                 this.chart.targetsFinal = true; // targets not reached by now are marked missed
-                this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl);
+                this.showOutcomeCard(isWin, direction, rawMovePct * 100, effectiveReturnPct * 100, pnl, r.stake);
+                if (isWin) {
+                    const scenario = this.currentScenario;
+                    Rating.afterWin(this.achievements.stats, () => this.phase === 'RESULT' && this.currentScenario === scenario && document.visibilityState === 'visible'
+                        && !/^(TEXTAREA|INPUT)$/.test((document.activeElement || {}).tagName) && ![...document.querySelectorAll('[role="dialog"]')].some(d => d.offsetParent || d.getClientRects().length));
+                }
             }
 
-            showOutcomeCard(isWin, direction, rawMovePct, roiPct, pnl) {
+            // A loss explained in dollars, from the player's own size and leverage
+            whyLost(direction, rawMovePct, pnl, stake) {
+                const usd = (v) => (v < 0.005 ? 'less than a cent' : MarketPulseGame.money(v));
+                const move = Math.abs(rawMovePct), exposure = stake * this.leverage, share = this.allocationPct * this.leverage;
+                const pct = move < 0.01 ? 'less than 0.01%' : move.toFixed(2) + '%';
+                let text = 'You put in ' + usd(stake) + (this.leverage > 1 ? ' at ' + this.leverage + 'x, so ' + usd(exposure) + ' was riding on it.' : '.')
+                    + ' You went ' + (direction === 'UP' ? 'long and price fell ' : 'short and price rose ') + pct + ', which cost you ' + usd(-pnl) + '.';
+                if (exposure * move / 100 > stake) text += ' You can\u2019t lose more than you put in, so it stopped there.';
+                if (share > 0.1001) text += ' At 10% size and 1x, the same move costs ' + usd(stake / this.allocationPct * 0.1 * Math.min(1, move / 100)) + '.';
+                return text;
+            }
+
+            showOutcomeCard(isWin, direction, rawMovePct, roiPct, pnl, stake) {
                 const { pattern } = this.currentScenario;
                 const overlay = document.getElementById('outcomeOverlay');
                 const badge = document.getElementById('outcomeBadge');
@@ -3882,6 +4207,10 @@
                 roiEl.textContent = `${roiPct >= 0 ? '+' : ''}${roiPct.toFixed(2)}%`;
                 roiEl.className = `font-semibold ${roiPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
 
+                const lost = pnl < 0;
+                document.getElementById('outcomeWhy').classList.toggle('hidden', !lost);
+                if (lost) document.getElementById('outcomeWhyText').textContent = this.whyLost(direction, rawMovePct, pnl, stake);
+
                 const expo = this.allocationPct * this.leverage;
                 expEl.textContent = (patternWorked ? pattern.winExplanation : pattern.lossExplanation) + (expo > 0.5
                     ? ` Coach: that position was ${(expo * 100).toFixed(0)}% of your account. Many traders cap risk near 1-2% per trade because big swings can wipe out an account fast.`
@@ -3905,9 +4234,21 @@
                     dailyLine.textContent = '\ud83d\udcc5 Daily challenge done. Day streak: ' + n + '. A new chart comes tomorrow.';
                 }
                 document.getElementById('nextChartLabel').textContent = daily ? 'Back to practice' : 'Next Market Setup';
-                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint) });
+                if (this.hooks.journal) this.hooks.journal.log({ sym: this.currentScenario.asset.symbol, dir: direction, lev: this.leverage, alloc: this.allocationPct, pnl, win: isWin, pat: pattern.name, hint: !!(this.hintUsedThisRound || this.chart.showHint), rp: this.replayData() });
 
                 overlay.classList.remove('hidden');
+            }
+
+            // The finished chart as plain numbers, small enough to keep with every journal entry
+            replayData() {
+                if (!FEATURES.tradeReplays) return null;
+                // A live chart keeps moving after the trade, so it hands over its own copy
+                const src = this.currentScenario.replay || { candles: this.chart.candles, entry: this.chart.meta.entryIndex, price: this.chart.meta.entryPrice };
+                const d = this.currentScenario.asset.decimals, n = (v) => Number(v.toFixed(d + 2));
+                return {
+                    c: src.candles.map(x => [n(x.open), n(x.high), n(x.low), n(x.close), Math.round(x.volume * 1000) / 1000]),
+                    i: src.entry, p: src.price, d, u: this.chart.currency
+                };
             }
 
             updateHUD() {
@@ -3920,7 +4261,7 @@
 
                 const totalRet = ((this.balance - this.initialBalance) / this.initialBalance) * 100;
                 const retEl = document.getElementById('hudReturn');
-                retEl.textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}%`;
+                retEl.textContent = `${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(totalRet >= 1000 ? 0 : 2)}%`;
                 retEl.className = `font-mono text-sm sm:text-base font-bold ${
                     totalRet > 0 ? 'text-emerald-400' : totalRet < 0 ? 'text-rose-400' : 'text-slate-300'
                 }`;
@@ -3937,6 +4278,18 @@
                 document.getElementById('hudStreak').textContent = this.streak;
                 document.getElementById('hudBestStreak').textContent = `(${this.bestStreak})`;
                 document.getElementById('tradeCountBadge').textContent = `${totalTrades} Trade${totalTrades === 1 ? '' : 's'}`;
+                this.fitHud();
+            }
+
+            // A number too long for its box in the header gets smaller instead of running over the edge
+            fitHud() {
+                const boxes = ['hudBalance', 'hudReturn', 'hudWinRate'].map(id => document.getElementById(id));
+                boxes.push(document.getElementById('hudStreak').parentElement);
+                boxes.forEach(e => {
+                    e.style.fontSize = '';
+                    if (e.scrollWidth <= e.clientWidth) return;
+                    e.style.fontSize = Math.max(7, Math.floor(parseFloat(getComputedStyle(e).fontSize) * e.clientWidth / e.scrollWidth * 10) / 10) + 'px';
+                });
             }
 
             updateTicketUI() {
@@ -4128,13 +4481,21 @@
             const TAGS = ['Followed plan', 'Waited for setup', 'Chased price', 'Too big', 'Fear / FOMO', 'Ignored the trend'];
             const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             let entries = [], filter = 'all', timer = null, clearArmed = false;
+            const cleanReplay = (r) => {
+                const good = (x) => Array.isArray(x) && x.length === 5 && x.every(v => Number.isFinite(v) && v >= 0)
+                    && x[2] > 0 && x[1] >= Math.max(x[0], x[3]) && x[2] <= Math.min(x[0], x[3]);
+                return r && typeof r === 'object' && Array.isArray(r.c) && r.c.length > 1 && r.c.length <= 56 && r.c.every(good)
+                    && Number.isInteger(r.i) && r.i >= 0 && r.i < r.c.length && Number.isFinite(r.p) && r.p > 0
+                    && Number.isInteger(r.d) && r.d >= 0 && r.d <= 8 ? { c: r.c, i: r.i, p: r.p, d: r.d, u: r.u === '$' ? '$' : '' } : null;
+            };
             // Only well-formed entries are used: one damaged entry must not stop the app from opening
             const clean = (e) => ({
                 id: String(e.id).replace(/\D/g, ''), t: Number.isFinite(e.t) ? e.t : Date.now(), sym: String(e.sym || ''),
                 dir: e.dir === 'UP' ? 'UP' : 'DOWN', lev: [1, 2, 5].includes(e.lev) ? e.lev : 1, alloc: Number(e.alloc) || 0,
                 pnl: e.pnl, win: e.win === true, pat: String(e.pat || ''), hint: e.hint === true,
                 tags: Array.isArray(e.tags) ? e.tags.filter(t => TAGS.includes(t)) : [],
-                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : ''
+                note: typeof e.note === 'string' ? e.note : '', img: /^data:image\/jpeg;base64,[\w+/=]+$/.test(e.img) ? e.img : '',
+                rp: cleanReplay(e.rp)
             });
             try {
                 const saved = JSON.parse(localStorage.getItem(KEY) || '[]');
@@ -4142,7 +4503,10 @@
             } catch (e) {}
             const persist = () => {
                 try { localStorage.setItem(KEY, JSON.stringify(entries)); }
-                catch (e) { try { entries.slice(10).forEach(x => { x.img = ''; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e2) {} }
+                catch (e) { // storage is full: older pictures and replays go first, so the notes still fit
+                    try { entries.slice(10).forEach(x => { x.img = ''; x.rp = null; }); localStorage.setItem(KEY, JSON.stringify(entries)); }
+                    catch (e2) { try { entries.forEach(x => { x.img = ''; x.rp = null; }); localStorage.setItem(KEY, JSON.stringify(entries)); } catch (e3) {} }
+                }
             };
             const saveSoon = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; persist(); }, 400); };
             // Leaving the app right after typing must not lose the note
@@ -4162,8 +4526,10 @@
             modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl">
                 <div class="p-5 pb-3 flex items-start justify-between gap-3"><div><h3 class="text-lg font-bold text-white">Trade Journal</h3><p class="text-xs text-slate-400 mt-0.5">Review your notes to spot habits. Small lessons add up.</p></div>
                 <button data-act="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
+                <div class="overflow-y-auto">
+                <div id="mpJRates" class="px-5 pb-3"></div>
                 <div id="mpJInsights" class="px-5 pb-3"></div>
-                <div class="px-5 pb-3 flex flex-wrap items-center gap-1.5 text-xs">
+                <div class="sticky top-0 bg-slate-900 px-5 py-2 mb-1 flex flex-wrap items-center gap-1.5 text-xs">
                     <button data-f="all" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">All</button>
                     <button data-f="win" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Wins</button>
                     <button data-f="loss" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-300 cursor-pointer">Losses</button>
@@ -4171,21 +4537,38 @@
                     <button data-act="copy" data-pro type="button" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold cursor-pointer">Copy journal</button>
                     <button data-act="clear" type="button" class="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-rose-400 cursor-pointer">Clear</button>
                 </div>
-                <div id="mpJList" class="px-5 pb-5 overflow-y-auto space-y-2"></div></div>`;
+                <div id="mpJList" class="px-5 pb-5 space-y-2"></div></div></div>`;
             document.body.appendChild(modal);
             const insights = modal.querySelector('#mpJInsights'), listEl = modal.querySelector('#mpJList');
+            const PLAY = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+            const replayBtn = 'type="button" data-replay class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-[11px] font-semibold text-indigo-200 cursor-pointer"';
+
+            // Win rate on each difficulty: every finished trade, not only the ones still in the journal
+            const ratesEl = modal.querySelector('#mpJRates');
+            const LOOK = { EASY: ['Easy', 'text-emerald-400', 'bg-emerald-500'], MEDIUM: ['Medium', 'text-amber-400', 'bg-amber-500'], HARD: ['Hard', 'text-rose-400', 'bg-rose-500'], LIVE: ['Live', 'text-sky-400', 'bg-sky-500'] };
+            const renderRates = () => {
+                const rates = game.achievements.winRates();
+                ratesEl.classList.toggle('hidden', !FEATURES.winRates || !rates.some(r => r.trades));
+                ratesEl.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Win rate by difficulty</div><div class="grid grid-cols-4 gap-1.5">`
+                    + rates.map(r => { const [name, text, bar] = LOOK[r.key]; return `<div data-rate="${r.key}" class="min-w-0 bg-slate-950/60 border border-slate-800 rounded-lg p-2">
+                        <div class="text-[11px] font-semibold ${text}">${name}</div>
+                        <div class="font-mono text-base font-bold ${r.trades ? 'text-white' : 'text-slate-500'}">${r.trades ? r.pct + '%' : '--'}</div>
+                        <div class="h-1 rounded-full bg-slate-800 overflow-hidden my-1"><div class="h-full ${bar}" style="width:${r.pct || 0}%"></div></div>
+                        <div class="text-[10px] text-slate-400 truncate">${r.trades ? r.trades.toLocaleString('en-US') + (r.trades === 1 ? ' trade' : ' trades') : 'No trades'}</div></div>`; }).join('') + '</div>';
+            };
 
             const card = (e) => `<div class="bg-slate-950/60 border border-slate-800 rounded-lg p-3" data-id="${e.id}">
                 <div class="flex gap-3">${e.img ? `<img src="${e.img}" alt="Chart at trade result" class="w-28 h-16 object-cover rounded border border-slate-800 shrink-0">` : ''}
                 <div class="min-w-0 flex-1"><div class="flex justify-between gap-2 text-sm"><span class="font-semibold text-white truncate">${esc(e.sym)} \u00b7 ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x</span><span class="font-mono font-bold ${e.win ? 'text-emerald-400' : 'text-rose-400'}">${fmt(e.pnl)}</span></div>
                 <div class="text-[11px] text-slate-500">${esc(e.pat)} \u00b7 ${new Date(e.t).toLocaleDateString()}${e.hint ? ' \u00b7 hint used' : ''}</div>
                 <div class="mt-1 flex flex-wrap gap-1">${(e.tags || []).map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">${esc(t)}</span>`).join('')}</div></div></div>
-                <textarea rows="2" data-note class="mt-2 w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="Add a note...">${esc(e.note || '')}</textarea>
-                <button type="button" data-del class="mt-1 text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer">Delete</button></div>`;
+                <textarea rows="2" data-note aria-label="Note about this trade" class="mt-2 w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="Add a note...">${esc(e.note || '')}</textarea>
+                <div class="mt-1 flex items-center justify-between gap-2"><button type="button" data-del class="text-[11px] text-slate-500 hover:text-rose-400 cursor-pointer">Delete</button>${FEATURES.tradeReplays && e.rp ? `<button ${replayBtn}>${PLAY}Replay</button>` : ''}</div></div>`;
 
             const render = () => {
                 btn.textContent = 'Journal' + (entries.length ? ' \u00b7 ' + entries.length : '');
                 if (modal.classList.contains('hidden')) return;
+                renderRates();
                 modal.querySelectorAll('[data-f]').forEach(b => ['ring-2', 'ring-indigo-400'].forEach(c => b.classList.toggle(c, b.dataset.f === filter)));
                 const groups = {};
                 entries.forEach(e => {
@@ -4193,8 +4576,8 @@
                     (groups['Setup: ' + e.pat] = groups['Setup: ' + e.pat] || []).push(e);
                 });
                 const rows = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).slice(0, 8)
-                    .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} trades \u00b7 ${rate(v)} wins</span></div>`).join('');
-                insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} trades \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
+                    .map(([k, v]) => `<div class="flex justify-between gap-2"><span class="truncate">${esc(k)}</span><span class="font-mono shrink-0">${v.length} ${v.length === 1 ? 'trade' : 'trades'} \u00b7 ${rate(v)} wins</span></div>`).join('');
+                insights.innerHTML = entries.length ? `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Your patterns (${entries.length} ${entries.length === 1 ? 'trade' : 'trades'} \u00b7 ${rate(entries)} wins)</div><div class="space-y-0.5 text-xs text-slate-300">${rows}</div>` : '';
                 const pro = Pro.isPro();
                 // Free players see their latest entries; older ones stay saved for when they go Pro
                 const visible = pro ? entries : entries.slice(0, PRO_CONFIG.freeJournalEntries);
@@ -4219,6 +4602,7 @@
             modal.addEventListener('click', async (ev) => {
                 if (ev.target === modal) return close();
                 const t = ev.target, act = t.dataset.act, id = t.closest('[data-id]') && t.closest('[data-id]').dataset.id;
+                if (t.closest('[data-replay]')) return hooks.replay(entries.find(e => e.id === id));
                 if (act === 'close') close();
                 else if (t.dataset.f) { filter = t.dataset.f; render(); }
                 else if (t.hasAttribute('data-del')) { entries = entries.filter(e => e.id !== id); persist(); render(); }
@@ -4246,12 +4630,13 @@
                 const f = document.createElement('div');
                 f.id = 'mpJForm';
                 f.className = 'mb-3 border-t border-slate-800 pt-3';
-                f.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1.5">Journal this trade</div>
+                f.innerHTML = `<div class="flex items-center justify-between gap-2 mb-1.5"><span class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">Journal this trade</span>${e.rp ? `<button ${replayBtn}>${PLAY}Replay trade</button>` : ''}</div>
                     <div class="flex flex-wrap gap-1 mb-2">${TAGS.map(t => `<button type="button" data-tag="${t}" class="text-[10px] px-1.5 py-0.5 rounded border border-slate-700 text-slate-300 hover:bg-slate-800 cursor-pointer">${t}</button>`).join('')}</div>
-                    <textarea rows="2" class="w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="${e.win ? 'What did you see that made this work?' : 'What would you do differently? Was this loss part of the plan?'}"></textarea>
+                    <textarea rows="2" aria-label="Note about this trade" class="w-full bg-slate-900 border border-slate-800 rounded-md p-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500" placeholder="${e.win ? 'What did you see that made this work?' : 'What would you do differently? Was this loss part of the plan?'}"></textarea>
                     <div class="text-[10px] text-slate-500 mt-1">Saved automatically</div>`;
                 next.before(f);
                 f.addEventListener('click', (ev) => {
+                    if (ev.target.closest('[data-replay]')) return hooks.replay(e);
                     const b = ev.target.closest('[data-tag]');
                     if (!b) return;
                     const t = b.dataset.tag, i = e.tags.indexOf(t);
@@ -4265,6 +4650,87 @@
                     if (!noted && e.note.trim().length >= 3) { noted = true; game.achievements.recordNote(); }
                 });
             };
+
+            // ---------- trade replays ----------
+            hooks.replay = (() => {
+                const LEAD = 12, STEP = 380; // candles shown building up before the trade, and the time per candle
+                let box, chart, e, candles, at, first, playing = null;
+                const q = (id) => box.querySelector('#' + id);
+                const icon = (d) => `<svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
+                const stop = () => { clearTimeout(playing); playing = null; paintButton(); };
+                const paintButton = () => {
+                    const over = at >= candles.length - 1, label = playing ? 'Pause' : over ? 'Play again' : 'Play';
+                    q('mpRPlay').innerHTML = icon(playing ? 'M6 5h4v14H6zM14 5h4v14h-4z' : over ? 'M12 5V1L7 6l5 5V7a5 5 0 11-5 5H5a7 7 0 107-7z' : 'M8 5v14l11-7z') + `<span>${label}</span>`;
+                };
+                const show = (i) => {
+                    at = i;
+                    const last = candles.length - 1, opened = i >= e.rp.i, over = i >= last;
+                    chart.setData(candles.slice(0, i + 1), e.rp.d, opened ? { entryIndex: e.rp.i, entryPrice: e.rp.p, tradeDirection: e.dir } : {});
+                    q('mpRSlider').value = i;
+                    // Same sum as the trade itself: price move x leverage, and never more than the stake
+                    const move = (candles[i].close - e.rp.p) / e.rp.p * (e.dir === 'UP' ? 1 : -1), roi = Math.max(-1, move * e.lev) * 100;
+                    const text = !opened ? 'Before the trade' : i === e.rp.i && !over ? `${e.dir === 'UP' ? 'Long' : 'Short'} opened at ${chart.formatMoney(e.rp.p)}` : over ? 'Trade closed' : `Candle ${i - e.rp.i} of ${last - e.rp.i}`;
+                    q('mpRStep').textContent = text;
+                    q('mpRSlider').setAttribute('aria-valuetext', text);
+                    const val = q('mpRNow'), n = over ? e.pnl : opened && i > e.rp.i ? roi : 0;
+                    val.textContent = over ? fmt(e.pnl) : opened && i > e.rp.i ? (roi >= 0 ? '+' : '') + roi.toFixed(2) + '%' : '';
+                    val.className = 'font-mono font-bold text-sm ' + (n > 0 ? 'text-emerald-400' : n < 0 ? 'text-rose-400' : 'text-slate-300');
+                    paintButton();
+                };
+                const next = () => {
+                    show(at + 1);
+                    if (at >= candles.length - 1) return stop();
+                    playing = setTimeout(next, at === e.rp.i ? STEP * 3 : STEP); // a short stop where the trade opened
+                };
+                const play = () => {
+                    if (at >= candles.length - 1) show(first);
+                    playing = setTimeout(next, STEP);
+                    paintButton();
+                };
+                const close = () => { if (!box || box.classList.contains('hidden')) return; stop(); box.classList.add('hidden'); };
+                const build = () => {
+                    box = document.createElement('div');
+                    box.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+                    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Trade replay');
+                    box.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto shadow-2xl p-4">
+                        <div class="flex items-start justify-between gap-3 mb-3"><div class="min-w-0"><h3 id="mpRTitle" class="text-lg font-bold text-white truncate"></h3><p id="mpRSub" class="text-xs text-slate-400 mt-0.5"></p></div>
+                        <button id="mpRClose" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button></div>
+                        <div class="relative h-64 sm:h-80 rounded-lg overflow-hidden border border-slate-800"><canvas id="mpRCanvas" class="absolute inset-0 w-full h-full" aria-label="Chart of this trade"></canvas></div>
+                        <div class="flex items-center justify-between gap-2 mt-3 text-sm text-slate-300"><span id="mpRStep"></span><span id="mpRNow"></span></div>
+                        <input id="mpRSlider" type="range" step="1" aria-label="Move through the trade" style="color-scheme:dark" class="w-full mt-2 accent-indigo-500 cursor-pointer">
+                        <button id="mpRPlay" type="button" class="mt-2 w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"></button></div>`;
+                    document.body.appendChild(box);
+                    chart = new ChartRenderer('mpRCanvas');
+                    chart.updateTooltip = () => {}; // the candle details above the main chart belong to that chart
+                    const size = chart.resize.bind(chart);
+                    chart.resize = () => { if (!box.classList.contains('hidden')) size(); };
+                    q('mpRClose').addEventListener('click', close);
+                    q('mpRPlay').addEventListener('click', () => (playing ? stop() : play()));
+                    q('mpRSlider').addEventListener('input', (ev) => { stop(); show(Number(ev.target.value)); });
+                    box.addEventListener('click', (ev) => { if (ev.target === box) close(); });
+                    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && playing) stop(); });
+                    // Escape closes the replay only, not the journal under it
+                    document.addEventListener('keydown', (ev) => {
+                        if (ev.key === 'Escape' && !box.classList.contains('hidden')) { ev.stopImmediatePropagation(); close(); }
+                    }, true);
+                };
+                return (entry) => {
+                    if (!FEATURES.tradeReplays || !entry || !entry.rp) return;
+                    if (!box) build();
+                    e = entry;
+                    candles = e.rp.c.map(([open, high, low, close, volume], index) => ({ index, open, high, low, close, volume }));
+                    first = Math.max(0, e.rp.i - LEAD);
+                    q('mpRTitle').textContent = `${e.sym} \u00b7 ${e.dir === 'UP' ? 'Long' : 'Short'} ${e.lev}x`;
+                    q('mpRSub').textContent = `${e.pat} \u00b7 ${new Date(e.t).toLocaleDateString()}`;
+                    q('mpRSlider').min = first; q('mpRSlider').max = candles.length - 1;
+                    box.classList.remove('hidden');
+                    ['chartType', 'showMA', 'showVolume', 'showFVG'].forEach(k => { chart[k] = game.chart[k]; }); // drawn the way the player set the main chart
+                    chart.currency = e.rp.u;
+                    chart.resize(); chart.resetZoom(false);
+                    show(first);
+                    play();
+                };
+            })();
 
             hooks.journal = {
                 log(info) {
@@ -4381,7 +4847,7 @@
             // First launch: the disclaimer and the Terms must be accepted before anything else.
             // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
             // and everyone is asked to agree again on their next launch.
-            const TERMS_VERSION = '2026-12-20';
+            const TERMS_VERSION = '2027-01-02';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
             dm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
@@ -4458,7 +4924,7 @@
             try { const v = localStorage.getItem('marketPulseSpeed'); if (SPEEDS[v]) speed = v; } catch (e) {}
             hooks.revealMs = SPEEDS[speed][0];
             const sel = document.createElement('select');
-            sel.title = 'Chart speed';
+            sel.title = 'Chart speed'; sel.setAttribute('aria-label', 'Chart speed');
             sel.className = 'bg-slate-850 text-slate-300 text-xs rounded-lg px-2 py-1 border border-slate-700/80 cursor-pointer';
             Object.keys(SPEEDS).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = 'Speed: ' + k; sel.appendChild(o); });
             sel.value = speed;
@@ -4472,6 +4938,17 @@
             btn.textContent = 'Replay';
             strip.insertBefore(btn, strip.lastElementChild);
             strip.insertBefore(sel, strip.lastElementChild);
+            // Only shown where the device can vibrate, so not on the web version
+            if (Vibration.plugin()) {
+                const vib = document.createElement('button');
+                vib.type = 'button';
+                vib.id = 'btnVibration';
+                vib.className = btn.className;
+                const label = () => { vib.textContent = 'Vibration: ' + (Vibration.on ? 'On' : 'Off'); vib.setAttribute('aria-pressed', String(Vibration.on)); };
+                vib.addEventListener('click', () => { Vibration.set(!Vibration.on); label(); g.sound.playClick(); });
+                label();
+                strip.insertBefore(vib, strip.lastElementChild);
+            }
             let timer = null, orig = null, shown = null, dec = 2, meta = {};
             const stop = (restore) => {
                 clearTimeout(timer); timer = null; btn.textContent = 'Replay';
@@ -4514,11 +4991,11 @@
             const HORIZON_MIN = 5, WINDOW = 48, MAX_KEEP = 300;
 
             const og = document.createElement('optgroup');
-            og.label = 'Live crypto (real prices)';
+            og.label = 'Live crypto (real prices, 24/7)';
             LIST.forEach(([kind, id, name]) => {
                 const o = document.createElement('option');
                 o.value = 'LIVE:' + kind + ':' + id;
-                o.textContent = '🔴 Live ' + name + ' (24/7)';
+                o.textContent = '🔴 Live ' + name;
                 og.appendChild(o);
             });
             sel.appendChild(og);
@@ -4718,6 +5195,8 @@
                 S.trade = { dir, entry: S.last, at: S.candles[S.candles.length - 1].time, absIdx: S.candles.length - 1, alloc: g.balance * g.allocationPct, endsAt: now() + HORIZON_MIN * 60000 };
                 S.trade.record = { direction: dir, entryPrice: S.last, exitPrice: S.last, allocationPct: g.allocationPct, leverage: g.leverage, difficulty: g.difficulty, symbol: S.label + ' (live)', patternName: 'Live ' + S.label + ' trade' };
                 S.trade.pre = g.beginTrade(S.trade.record, dir === 'UP' ? S.last * 1e-6 : S.last * 1e6);
+                g.ranked = Rank.counts('live');
+                if (g.ranked) Rank.openLive({ product: S.id, dir, entry: S.last, endsAt: S.trade.endsAt });
                 closeBtn.classList.remove('hidden');
                 clearInterval(S.clock);
                 S.clock = setInterval(updateTradeUI, 1000);
@@ -4744,6 +5223,10 @@
                         lossExplanation: 'The real ' + S.label + ' price moved ' + Math.abs(move).toFixed(3) + '% against you in about ' + mins + ' min. Real price action is noisy over short periods, which is why traders plan their exit before they enter.'
                     }
                 };
+                // The trade's own part of the chart, for its replay: up to the candle that settled it
+                const from = Math.max(0, t.absIdx - (WINDOW - 1)), to = late ? S.candles.indexOf(late) : S.candles.length - 1;
+                g.currentScenario.replay = { candles: S.candles.slice(from, to + 1).slice(0, 56), entry: t.absIdx - from, price: t.entry };
+                if (g.ranked && !late && now() - t.endsAt > 60000) { g.ranked = false; Rank.lookUpLive(); }
                 S.trade = null;
                 draw();
                 $('horizonLabel').textContent = 'Live: ' + HORIZON_MIN + ' min trades';
@@ -5069,7 +5552,6 @@
                     <div id="mpPwPlans" class="px-5 pt-4 grid gap-2" role="radiogroup" aria-label="Choose a plan"></div>
                     <div class="px-5 pt-4">
                         <button type="button" data-pw="buy" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold cursor-pointer">Continue</button>
-                        <p id="mpPwFine" class="text-[11px] text-slate-500 leading-relaxed mt-3"></p>
                     </div>
                 </div>
                 <div id="mpPwMember" class="hidden px-5">
@@ -5088,11 +5570,12 @@
                     <button type="button" data-pw="manage" class="mt-4 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold cursor-pointer">Manage subscription</button>
                 </div>
                 <p id="mpPwMsg" role="status" class="px-5 pt-3 text-xs text-center text-slate-300 min-h-[1rem]"></p>
-                <div class="px-5 pt-2 pb-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-slate-400">
-                    <button type="button" data-pw="restore" class="underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
-                    <a href="#" data-legal="terms" class="underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
-                    <a href="#" data-legal="privacy" class="underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
+                <div class="px-5 pt-1 flex flex-wrap justify-center gap-x-5 text-xs text-slate-400">
+                    <button type="button" data-pw="restore" class="py-2.5 underline underline-offset-2 hover:text-slate-200 cursor-pointer">Restore Purchases</button>
+                    <a href="#" data-legal="terms" class="py-2.5 underline underline-offset-2 hover:text-slate-200">Terms of Use</a>
+                    <a href="#" data-legal="privacy" class="py-2.5 underline underline-offset-2 hover:text-slate-200">Privacy Policy</a>
                 </div>
+                <p id="mpPwFine" class="px-5 pt-1 pb-5 text-[11px] text-slate-500 leading-relaxed"></p>
             </div>`;
             document.body.appendChild(modal);
             const plansEl = $('mpPwPlans'), fineEl = $('mpPwFine'), msgEl = $('mpPwMsg');
@@ -5294,7 +5777,7 @@
                     Pro.markEarlyNotice('warned');
                     setTimeout(() => toast('Your free Pro ends on ' + fmtDate(freeUntil) + '. Tap Pro to keep it.', 7000), 1500);
                 }
-                liveOpts.forEach(o => { o.textContent = (pro ? '' : '\ud83d\udd12 ') + o.dataset.label; });
+                liveOpts.forEach(o => { o.textContent = pro ? o.dataset.label : o.dataset.label.replace('🔴', '\ud83d\udd12'); });
                 if (wasPro === pro) return;
                 const first = wasPro === null;
                 wasPro = pro;
@@ -5321,6 +5804,108 @@
             Pro.onChange(sync);
             sync();
             Pro.init();
+        })();
+
+        // ==========================================
+        // LEADERBOARD WINDOW (iPhone and iPad app only)
+        // ==========================================
+        (() => {
+            if (!Rank.available()) return;
+            const btn = document.getElementById('btnRank');
+            const same = 'Every trade counts the same, however much you bet. ', first = ' Bigger moves count for more. Your first ' + Rank.DAILY_TRADES;
+            const KINDS = {
+                practice: { name: 'Practice', sub: 'The best traders on practice charts', lists: [['mp_day', 'Today'], ['mp_week', 'This week'], ['mp_month', 'This month']],
+                    rules: same + 'A typical win adds about $100 on Easy, $150 on Medium and $200 on Hard, and a loss takes off the same.' + first + ' trades a day on practice charts count. The Daily Challenge and trades made offline count under All money.' },
+                live: { name: 'Live', sub: 'The best traders on live prices this week', lists: [['mp_live_week']],
+                    rules: same + 'A typical win adds about $100, and a loss takes off the same.' + first + ' trades a day on live prices count.' },
+                money: { name: 'All money', sub: 'The most practice money won, all time', lists: [['mp_money']],
+                    rules: 'Every winning trade adds up here: practice, live, the Daily Challenge and offline, from both accounts. It\u2019s your lifetime money earned, and starting over doesn\u2019t clear it.' }
+            };
+            btn.classList.remove('hidden');
+            const modal = document.createElement('div');
+            modal.id = 'rankModal';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Leaderboard');
+            modal.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl">
+                <div class="p-5 pb-3 flex items-start justify-between gap-3">
+                    <div><h3 class="text-lg font-bold text-white">Leaderboard</h3><p data-r="sub" class="text-xs text-slate-400 mt-0.5"></p></div>
+                    <button data-r="close" type="button" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs cursor-pointer">Close</button>
+                </div>
+                <div class="px-5 space-y-2">
+                    <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800" role="tablist" aria-label="Category">${Object.entries(KINDS).map(([k, c]) => `<button type="button" role="tab" class="rank-tab" data-kind="${k}">${c.name}</button>`).join('')}</div>
+                    <div data-r="periods" class="flex items-center gap-1" role="tablist" aria-label="Time">${KINDS.practice.lists.map(([id, name]) => `<button type="button" role="tab" class="rank-tab" data-list="${id}">${name}</button>`).join('')}</div></div>
+                <div data-r="body" class="p-5 overflow-y-auto space-y-2" aria-live="polite"></div>
+                <div class="px-5 py-4 border-t border-slate-800 text-xs text-slate-400 leading-relaxed">
+                    <p data-r="rules"></p>
+                    <p data-r="count" class="mt-1 font-semibold text-slate-300"></p>
+                    <p class="mt-1">Practice money only. There are no prizes.</p>
+                    <button data-r="leave" type="button" class="hidden mt-2 underline text-slate-500 hover:text-slate-300 cursor-pointer">Stop taking part</button>
+                </div></div>`;
+            document.body.appendChild(modal);
+            const part = (n) => modal.querySelector('[data-r="' + n + '"]'), body = part('body');
+            const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; };
+            const money = (v) => (v < 0 ? '-$' : '+$') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 });
+            let kind = 'practice', list = 'mp_week', turn = 0;
+
+            const say = (text, button, onClick) => {
+                body.replaceChildren(el('p', 'text-sm text-slate-300 text-center py-4 leading-relaxed', text));
+                if (!button) return;
+                const b = el('button', 'w-full py-2.5 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm cursor-pointer', button);
+                b.type = 'button';
+                b.addEventListener('click', onClick);
+                body.append(b);
+            };
+            const row = (e) => {
+                const d = el('div', 'rank-row' + (e.me ? ' me' : ''), '');
+                d.append(el('span', 'font-mono font-bold ' + (e.rank <= 3 ? 'text-amber-400' : 'text-slate-400'), '#' + e.rank),
+                    el('span', 'font-semibold text-slate-200', e.me ? e.name + ' (you)' : e.name),
+                    el('span', 'font-mono font-bold ' + (e.score < 0 ? 'text-rose-400' : 'text-emerald-400'), money(e.score)));
+                return d;
+            };
+            const show = async () => {
+                const mine = ++turn, stale = () => mine !== turn;
+                const id = kind === 'practice' ? list : KINDS[kind].lists[0][0];
+                modal.querySelectorAll('.rank-tab').forEach(t => t.setAttribute('aria-selected', String((t.dataset.kind || t.dataset.list) === (t.dataset.kind ? kind : list))));
+                part('periods').classList.toggle('hidden', kind !== 'practice');
+                part('sub').textContent = KINDS[kind].sub;
+                part('rules').textContent = KINDS[kind].rules;
+                part('leave').classList.toggle('hidden', !Rank.joined());
+                part('count').textContent = '';
+                if (!Rank.joined()) {
+                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. Practice and Live count the trades you make after joining. All money shows your lifetime money earned.', 'Join with Game Center', () => { Rank.join(); show(); });
+                    return;
+                }
+                say('Loading\u2026');
+                const ok = await Rank.sync();
+                if (stale()) return;
+                if (!Rank.signedIn()) {
+                    say(ok === false && navigator.onLine === false ? 'You\u2019re offline. Money you win now counts under All money once you\u2019re back online.'
+                        : 'You\u2019re not signed in to Game Center. On your iPhone or iPad, open Settings, tap Game Center and sign in. Then open Market Pulse again.', 'Try again', show);
+                    return;
+                }
+                const left = kind === 'money' ? 0 : Rank.today(kind);
+                if (kind !== 'money') part('count').textContent = left >= Rank.DAILY_TRADES ? 'All ' + Rank.DAILY_TRADES + ' of today\u2019s trades are in. More count tomorrow.' : left + ' of ' + Rank.DAILY_TRADES + ' trades counted today.';
+                try {
+                    const r = await Rank.entries(id);
+                    if (stale()) return;
+                    if (!r.entries.length) return say(kind === 'live' ? 'No scores yet. Make a trade on live prices to be the first.' : 'No scores yet. Make a trade to be the first.');
+                    body.replaceChildren(...r.entries.map(row));
+                    if (r.mine && !r.entries.some(e => e.me)) body.append(el('p', 'text-center text-slate-500 text-xs', '\u2022 \u2022 \u2022'), row(r.mine));
+                } catch (e) {
+                    if (!stale()) say('The leaderboard couldn\u2019t load. Check your connection.', 'Try again', show);
+                }
+            };
+            const close = () => { turn++; modal.classList.add('hidden'); };
+            btn.addEventListener('click', () => { game.sound.playClick(); modal.classList.remove('hidden'); show(); });
+            modal.addEventListener('click', (e) => {
+                const t = e.target.closest('.rank-tab');
+                if (t) { game.sound.playClick(); if (t.dataset.kind) kind = t.dataset.kind; else list = t.dataset.list; show(); }
+                if (e.target === modal || e.target === part('close')) close();
+                if (e.target === part('leave')) { Rank.leave(); show(); }
+            });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+            Rank.countMoney(() => game.achievements.stats.lifetimeEarned);
+            Rank.sync();
         })();
 
         // ==========================================

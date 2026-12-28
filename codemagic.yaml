@@ -10,8 +10,11 @@ workflows:
       node: 22
       xcode: latest
       ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.marketpulsation.app
+        # Names from Codemagic's code signing identities. This profile allows Game Center, the older MarketPulseProfile doesn't.
+        provisioning_profiles:
+          - MarketPulseGameCenter
+        certificates:
+          - MarketPulseDistribution
     scripts:
       - &bundle
         name: Switch bundle ID to com.marketpulsation.app
@@ -40,7 +43,11 @@ workflows:
         name: Build IPA
         working_directory: market-pulse-app/ios/App
         script: |
-          xcode-project build-ipa --project App.xcodeproj --scheme App
+          xcode-project build-ipa --project App.xcodeproj --scheme App || {
+            echo "What Xcode said:"
+            grep -hE "error:|doesn't (include|support|match)" /tmp/xcodebuild_logs/*.log | sort -u | head -40
+            exit 1
+          }
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa
     publishing:
@@ -79,6 +86,47 @@ workflows:
         submit_to_app_store: true
         release_type: AFTER_APPROVAL
 
+  # Creates the leaderboards at Apple. Changes nothing for players: they go live with the version they are submitted with.
+  ios-leaderboards:
+    name: Market Pulse iOS (create leaderboards)
+    max_build_duration: 10
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - name: Create the leaderboards that are missing
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs leaderboards
+
+  # Turns Game Center on for the app ID and makes a new App Store profile. Changes the Apple account: only with the owner's yes.
+  ios-signing:
+    name: Market Pulse iOS (renew signing for Game Center)
+    max_build_duration: 10
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - name: Turn Game Center on and make the new profile
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs signing
+
+  # Submits a build that is already at Apple (uploaded by the TestFlight workflow and tested), with its leaderboards.
+  # testedBuild in app-store/release.json must be that build's number. Only start it when the release is approved.
+  ios-submit-tested-build:
+    name: Market Pulse iOS (submit tested build with leaderboards)
+    max_build_duration: 10
+    instance_type: mac_mini_m2
+    integrations: *integrations
+    environment: *environment
+    scripts:
+      - name: Fill in the App Store version and submit it
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs prepare
+          node tools/app-store.mjs submit
+
   # A rehearsal: the same build and checks, with nothing uploaded or changed at Apple
   ios-check:
     name: Market Pulse iOS (check only, no upload)
@@ -87,11 +135,33 @@ workflows:
     integrations: *integrations
     environment: *environment
     scripts:
-      - *version-check
+      - name: Check the App Store text and version
+        working_directory: market-pulse-app
+        script: |
+          node tools/app-store.mjs rehearse
       - *bundle
       - *install
       - *signing
       - *number
+      - name: Show what the signing profile allows
+        script: |
+          for d in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            for f in "$d"/*.mobileprovision; do
+              [ -e "$f" ] || continue
+              security cms -D -i "$f" > /tmp/profile.plist
+              /usr/libexec/PlistBuddy -c "Print :Name" -c "Print :ExpirationDate" -c "Print :Entitlements" /tmp/profile.plist
+            done
+          done
+      - name: Compile without signing
+        working_directory: market-pulse-app/ios/App
+        script: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS' -derivedDataPath /tmp/unsigned CODE_SIGNING_ALLOWED=NO build > /tmp/compile.log 2>&1 || {
+            grep -E "error:" /tmp/compile.log | sort -u | head -40
+            tail -20 /tmp/compile.log
+            exit 1
+          }
+          grep -E "GameCenterPlugin.swift.*warning:" /tmp/compile.log | sort -u | head -20 || true
+          echo "The app compiles."
       - *ipa
     artifacts:
       - market-pulse-app/ios/App/build/ios/ipa/*.ipa

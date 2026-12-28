@@ -1,7 +1,12 @@
 // Fills in the App Store version (What's New and App Review notes) from app-store/release.json,
-// using the App Store Connect key that Codemagic provides. Uploading and submitting are Codemagic's job.
-//   node tools/app-store.mjs check      reads only: is the key fine, and can this version be released?
-//   node tools/app-store.mjs prepare    creates or updates the version and its texts
+// using the App Store Connect key that Codemagic provides. Codemagic does the uploading.
+//   node tools/app-store.mjs check          reads only: is the key fine, and can this version be released?
+//   node tools/app-store.mjs rehearse       the same as check, but another version may still be in review
+//   node tools/app-store.mjs prepare        creates or updates the version and its texts
+//   node tools/app-store.mjs leaderboards   creates the leaderboards from app-store/leaderboards.json that are missing
+//   node tools/app-store.mjs signing        turns Game Center on for the app ID and makes an App Store profile that allows it
+//   node tools/app-store.mjs submit         sends the uploaded build and any new leaderboards to App Review together
+//                                           (Apple wants an app's first leaderboards in the same submission)
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -23,6 +28,8 @@ for (const key of ['whatsNew', 'reviewNotes']) {
     const text = release[key];
     if (typeof text !== 'string' || !text.trim() || text.length > 4000 || /[<>]/.test(text)) fail(`${key} is empty, over 4,000 characters, or has < or > in it.`);
 }
+// The App Store description is optional: without it, the one already on the App Store stays
+if ('description' in release && (typeof release.description !== 'string' || !release.description.trim() || release.description.length > 4000 || /[<>]/.test(release.description))) fail('description is empty, over 4,000 characters, or has < or > in it.');
 if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn't mention ${release.version}.`);
 
 // Codemagic can hand a value over directly, or as @file:<path> or @env:<name>
@@ -48,27 +55,111 @@ const token = () => {
     const body = b64({ alg: 'ES256', kid, typ: 'JWT' }) + '.' + b64({ iss, iat: now, exp: now + 600, aud: 'appstoreconnect-v1' });
     return body + '.' + sign('sha256', Buffer.from(body), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
 };
-async function api(method, path, data) {
+async function api(method, path, data, included) {
     const res = await fetch(API + path, {
         method,
         headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
-        body: data && JSON.stringify({ data })
+        body: data && JSON.stringify({ data, included })
     });
     const text = await res.text();
+    if (method === 'GET' && res.status === 404) return null;
     if (!res.ok) fail(`${method} ${path.split('?')[0]} answered ${res.status}. ${text}`);
     return text ? JSON.parse(text).data : null;
 }
 
+const leaderboards = (detailId) => api('GET', `/v1/gameCenterDetails/${detailId}/gameCenterLeaderboardsV2?limit=50`);
+
 const [app] = await api('GET', `/v1/apps?filter[bundleId]=${BUNDLE_ID}`);
 if (!app) fail(`no app with bundle ID ${BUNDLE_ID}.`);
+
+// Turning a capability on makes the older profiles invalid for new builds, so this makes a new one next to them.
+// Afterwards, fetch the new profile in Codemagic: codemagic.yaml settings > Code signing identities.
+if (process.argv[2] === 'signing') {
+    const NAME = 'MarketPulse AppStore Game Center';
+    const bundle = (await api('GET', `/v1/bundleIds?filter[identifier]=${BUNDLE_ID}&limit=200`)).find(b => b.attributes.identifier === BUNDLE_ID);
+    if (!bundle) fail(`no app ID ${BUNDLE_ID}.`);
+    const profiles = (await api('GET', `/v1/bundleIds/${bundle.id}/profiles?limit=50`)).filter(p => p.attributes.profileType === 'IOS_APP_STORE');
+    for (const p of profiles) console.log(`Profile "${p.attributes.name}": ${p.attributes.profileState}`);
+    const current = profiles.find(p => p.attributes.name === 'MarketPulse AppStore');
+    const certificates = current ? await api('GET', `/v1/profiles/${current.id}/certificates`) : [];
+    if (!certificates.length) fail('the certificate of the current profile was not found.'); // before anything is changed
+    const capabilities = await api('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
+    if (capabilities.some(c => c.attributes.capabilityType === 'GAME_CENTER')) console.log('Game Center is already on.');
+    else {
+        await api('POST', '/v1/bundleIdCapabilities', {
+            type: 'bundleIdCapabilities', attributes: { capabilityType: 'GAME_CENTER' },
+            relationships: { bundleId: { data: { type: 'bundleIds', id: bundle.id } } }
+        });
+        console.log('Turned Game Center on.');
+    }
+    if (profiles.some(p => p.attributes.name === NAME && p.attributes.profileState === 'ACTIVE')) console.log(`"${NAME}" is already there.`);
+    else {
+        await api('POST', '/v1/profiles', {
+            type: 'profiles', attributes: { name: NAME, profileType: 'IOS_APP_STORE' },
+            relationships: {
+                bundleId: { data: { type: 'bundleIds', id: bundle.id } },
+                certificates: { data: certificates.map(c => ({ type: 'certificates', id: c.id })) }
+            }
+        });
+        console.log(`Made the profile "${NAME}".`);
+    }
+    process.exit(0);
+}
+
+if (process.argv[2] === 'leaderboards') {
+    const detail = await api('GET', `/v1/apps/${app.id}/gameCenterDetail`)
+        || await api('POST', '/v1/gameCenterDetails', { type: 'gameCenterDetails', relationships: { app: { data: { type: 'apps', id: app.id } } } });
+    const existing = await leaderboards(detail.id);
+    // The first list starts at the next Monday, 08:00 UTC (midnight in California in winter). Apple refuses a past date.
+    const start = new Date();
+    start.setUTCHours(8, 0, 0, 0);
+    while (start.getUTCDay() !== 1 || start <= Date.now()) start.setUTCDate(start.getUTCDate() + 1);
+    for (const l of JSON.parse(read('app-store/leaderboards.json'))) {
+        let board = existing.find(b => b.attributes.vendorIdentifier === l.id);
+        if (!board) {
+            board = await api('POST', '/v2/gameCenterLeaderboards', {
+                type: 'gameCenterLeaderboards',
+                attributes: {
+                    referenceName: l.name, vendorIdentifier: l.id, defaultFormatter: 'MONEY_DOLLAR',
+                    scoreSortType: 'DESC',
+                    ...(l.days ? {
+                        submissionType: 'MOST_RECENT_SCORE', scoreRangeStart: '-5000000', scoreRangeEnd: '5000000', // Apple wants text here
+                        recurrenceStartDate: start.toISOString().replace('.000', ''),
+                        recurrenceDuration: `PT${l.days * 24}H`, recurrenceRule: `FREQ=DAILY;INTERVAL=${l.days}`
+                    } : { submissionType: 'BEST_SCORE', scoreRangeStart: '0', scoreRangeEnd: '999999999999999' }) // one list for all time
+                },
+                relationships: {
+                    gameCenterDetail: { data: { type: 'gameCenterDetails', id: detail.id } },
+                    versions: { data: [{ type: 'gameCenterLeaderboardVersions', id: '${version}' }] }
+                }
+            }, [{ type: 'gameCenterLeaderboardVersions', id: '${version}' }]);
+            console.log(`Created ${l.id}${l.days ? ', first list from ' + start.toISOString() : ''}.`);
+        } else console.log(`${l.id} is already there.`);
+        const [boardVersion] = await api('GET', `/v2/gameCenterLeaderboards/${board.id}/versions`);
+        const names = await api('GET', `/v2/gameCenterLeaderboardVersions/${boardVersion.id}/localizations`);
+        if (!names.length) {
+            await api('POST', '/v2/gameCenterLeaderboardLocalizations', {
+                type: 'gameCenterLeaderboardLocalizations', attributes: { locale: 'en-US', name: l.name },
+                relationships: { version: { data: { type: 'gameCenterLeaderboardVersions', id: boardVersion.id } } }
+            });
+            console.log(`Named it "${l.name}".`);
+        }
+    }
+    process.exit(0);
+}
+
 const versions = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=50`);
 for (const v of versions) console.log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
 const state = (v) => v.attributes.appStoreState;
 let version = versions.find(v => EDITABLE.includes(state(v)));
 const busy = versions.find(v => !EDITABLE.includes(state(v)) && !LIVE.includes(state(v)));
-if (busy) fail(`version ${busy.attributes.versionString} is still ${state(busy)}.`);
+if (busy) {
+    const message = `version ${busy.attributes.versionString} is still ${state(busy)}.`;
+    if (process.argv[2] !== 'rehearse') fail(message);
+    console.log(`Fine for a rehearsal, but ${release.version} can't be submitted yet: ${message}`);
+}
 if (versions.some(v => v.attributes.versionString === release.version && LIVE.includes(state(v)))) fail(`${release.version} has already been released.`);
-console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
+if (!busy) console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
 
 if (process.argv[2] === 'prepare') {
     const attributes = { versionString: release.version, releaseType: release.releaseType };
@@ -82,7 +173,7 @@ if (process.argv[2] === 'prepare') {
     const locales = await api('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
     if (!locales.length) fail('the new version has no languages.');
     for (const l of locales) {
-        await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: release.whatsNew } });
+        await api('PATCH', `/v1/appStoreVersionLocalizations/${l.id}`, { type: 'appStoreVersionLocalizations', id: l.id, attributes: { whatsNew: release.whatsNew, ...(release.description && { description: release.description }) } });
         console.log(`What's New saved (${l.attributes.locale}).`);
     }
 
@@ -91,6 +182,45 @@ if (process.argv[2] === 'prepare') {
     if (!review) fail('the App Review contact details are missing. Fill them in once in App Store Connect.');
     await api('PATCH', `/v1/appStoreReviewDetails/${review.id}`, { type: 'appStoreReviewDetails', id: review.id, attributes: { notes: release.reviewNotes, demoAccountRequired: false } });
     console.log(`App Review notes saved. Version ${release.version} is ready for Codemagic to submit.`);
-} else if (process.argv[2] !== 'check') {
-    fail('say check or prepare.');
+} else if (process.argv[2] === 'submit') {
+    if (!version || version.attributes.versionString !== release.version) fail(`version ${release.version} isn't open. Run prepare first.`);
+    const [build] = await api('GET', `/v1/builds?filter[app]=${app.id}&filter[preReleaseVersion.version]=${release.version}&filter[preReleaseVersion.platform]=IOS&filter[processingState]=VALID&filter[expired]=false&sort=-uploadedDate&limit=1`);
+    if (!build) fail(`no finished build of ${release.version} at Apple yet.`);
+    if (String(release.testedBuild) !== build.attributes.version) fail(`the newest build is ${build.attributes.version}, but testedBuild in release.json is ${release.testedBuild || 'empty'}. Only a tested build is submitted.`);
+
+    // Everything is looked up before anything changes
+    const detail = await api('GET', `/v1/apps/${app.id}/gameCenterDetail`);
+    const existing = detail ? await leaderboards(detail.id) : [];
+    const items = [['appStoreVersion', 'appStoreVersions', version.id]];
+    for (const { id } of JSON.parse(read('app-store/leaderboards.json'))) {
+        const board = existing.find(b => b.attributes.vendorIdentifier === id);
+        if (!board) fail(`the leaderboard ${id} isn't at Apple. Run leaderboards first.`);
+        for (const v of await api('GET', `/v2/gameCenterLeaderboards/${board.id}/versions`)) {
+            if (['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW', 'REJECTED', 'DEVELOPER_REJECTED'].includes(v.attributes.state)) items.push(['gameCenterLeaderboardVersion', 'gameCenterLeaderboardVersions', v.id]);
+        }
+    }
+
+    await api('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { type: 'builds', id: build.id });
+    const gameCenter = await api('GET', `/v1/appStoreVersions/${version.id}/gameCenterAppVersion`)
+        || await api('POST', '/v1/gameCenterAppVersions', { type: 'gameCenterAppVersions', relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } });
+    if (!gameCenter.attributes?.enabled) await api('PATCH', `/v1/gameCenterAppVersions/${gameCenter.id}`, { type: 'gameCenterAppVersions', id: gameCenter.id, attributes: { enabled: true } });
+
+    // A draft left by a run that stopped halfway is picked up again
+    const [draft] = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`);
+    const submission = draft || await api('POST', '/v1/reviewSubmissions', { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } });
+    const added = draft ? await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion,gameCenterLeaderboardVersion&limit=50`) : [];
+    const has = (item, [name, , id]) => item.relationships?.[name]?.data?.id === id;
+    if (added.some(a => !items.some(i => has(a, i)))) fail('a draft submission at Apple holds something else. Look at it in App Store Connect first.');
+    for (const item of items) {
+        if (added.some(a => has(a, item))) continue;
+        const [name, type, id] = item;
+        await api('POST', '/v1/reviewSubmissionItems', {
+            type: 'reviewSubmissionItems',
+            relationships: { reviewSubmission: { data: { type: 'reviewSubmissions', id: submission.id } }, [name]: { data: { type, id } } }
+        });
+    }
+    await api('PATCH', `/v1/reviewSubmissions/${submission.id}`, { type: 'reviewSubmissions', id: submission.id, attributes: { submitted: true } });
+    console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.length - 1} new leaderboards.`);
+} else if (!['check', 'rehearse'].includes(process.argv[2])) {
+    fail('say check, rehearse, prepare, leaderboards, signing or submit.');
 }
