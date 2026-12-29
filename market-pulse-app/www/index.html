@@ -863,7 +863,7 @@
         // keeps Pro working offline, and never past the expiry date Apple reported.
         // The version players have installed. Keep it the same as MARKETING_VERSION in the Xcode
         // project, so the update heads-up knows when the App Store has something newer.
-        const APP_VERSION = '1.0.2';
+        const APP_VERSION = '1.1';
 
         // Live crypto is hidden until Coinbase allows it in writing. Set these to true to bring it back to
         // the iPhone and iPad app, and to the browser version. The Live leaderboard also has to go back into
@@ -4857,7 +4857,7 @@
             // First launch: the disclaimer and the Terms must be accepted before anything else.
             // Bump TERMS_VERSION whenever the Terms or Privacy Policy change in a meaningful way,
             // and everyone is asked to agree again on their next launch.
-            const TERMS_VERSION = '2027-01-02';
+            const TERMS_VERSION = '2027-01-07';
             const dm = document.createElement('div');
             dm.id = 'mpDisclaimer';
             dm.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
@@ -5478,7 +5478,7 @@
             const BENEFITS = [
                 ['Unlimited charts', 'Free players get ' + FREE + ' a day.'],
                 ['Hard mode and 5x leverage', 'Fakeouts, stop hunts and no hints.'],
-                ['Live crypto', 'Practice on real BTC, ETH and SOL prices.'],
+                ...(FEATURES.liveCrypto ? [['Live crypto', 'Practice on real BTC, ETH and SOL prices.']] : []),
                 ['Pro chart tools', 'Auto FVG, FVG Box, Fib and Measure.'],
                 ['Full journal and every lesson', 'Your whole trade history, plus export.']
             ];
@@ -5513,7 +5513,7 @@
             limit.innerHTML = `<div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full text-center shadow-2xl">
                 <div class="text-[11px] font-mono uppercase tracking-wider text-emerald-400 font-bold">Daily limit reached</div>
                 <h3 class="text-lg font-bold text-white mt-1">That\u2019s today\u2019s ${FREE} free charts</h3>
-                <p class="text-xs text-slate-400 leading-relaxed mt-2">Your free charts come back at midnight. Go Pro for unlimited charts, Hard mode, 5x leverage and live crypto.</p>
+                <p class="text-xs text-slate-400 leading-relaxed mt-2">Your free charts come back at midnight. Go Pro for unlimited charts, Hard mode${FEATURES.liveCrypto ? ', 5x leverage and live crypto' : ' and 5x leverage'}.</p>
                 <button type="button" data-act="pro" class="mt-4 w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold cursor-pointer">See Pro</button>
             </div>`;
             $('chartWrapper').appendChild(limit);
