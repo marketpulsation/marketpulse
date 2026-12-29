@@ -192,7 +192,8 @@ if (process.argv[2] === 'prepare') {
     const detail = await api('GET', `/v1/apps/${app.id}/gameCenterDetail`);
     const existing = detail ? await leaderboards(detail.id) : [];
     const items = [['appStoreVersion', 'appStoreVersions', version.id]];
-    for (const { id } of JSON.parse(read('app-store/leaderboards.json'))) {
+    const lists = JSON.parse(read('app-store/leaderboards.json')); // empty: a version without Game Center
+    for (const { id } of lists) {
         const board = existing.find(b => b.attributes.vendorIdentifier === id);
         if (!board) fail(`the leaderboard ${id} isn't at Apple. Run leaderboards first.`);
         for (const v of await api('GET', `/v2/gameCenterLeaderboards/${board.id}/versions`)) {
@@ -201,9 +202,11 @@ if (process.argv[2] === 'prepare') {
     }
 
     await api('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { type: 'builds', id: build.id });
-    const gameCenter = await api('GET', `/v1/appStoreVersions/${version.id}/gameCenterAppVersion`)
-        || await api('POST', '/v1/gameCenterAppVersions', { type: 'gameCenterAppVersions', relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } });
-    if (!gameCenter.attributes?.enabled) await api('PATCH', `/v1/gameCenterAppVersions/${gameCenter.id}`, { type: 'gameCenterAppVersions', id: gameCenter.id, attributes: { enabled: true } });
+    if (lists.length) {
+        const gameCenter = await api('GET', `/v1/appStoreVersions/${version.id}/gameCenterAppVersion`)
+            || await api('POST', '/v1/gameCenterAppVersions', { type: 'gameCenterAppVersions', relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } });
+        if (!gameCenter.attributes?.enabled) await api('PATCH', `/v1/gameCenterAppVersions/${gameCenter.id}`, { type: 'gameCenterAppVersions', id: gameCenter.id, attributes: { enabled: true } });
+    }
 
     // A draft left by a run that stopped halfway is picked up again
     const [draft] = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`);
