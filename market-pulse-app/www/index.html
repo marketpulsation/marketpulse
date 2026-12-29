@@ -1178,7 +1178,7 @@
         // Apple says when a day, week or month starts, and keeps the trade count next to each score, so
         // changing the clock, leaving or reinstalling can't wipe out a bad run.
         const Rank = (() => {
-            const KEY = 'marketPulseRank', DAILY_TRADES = 20, MAX_UNSENT = 3, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
+            const KEY = 'marketPulseRank', DAILY_TRADES = 20, MAX_UNSENT = 3, TOP = 25, MONEY = 'mp_money', MAX_MONEY = 999999999999999;
             // typical: the average move over a trade, for practice in units of the market's own volatility.
             // Simulated with these numbers, good chart readers on every level reach the month's top 10 about equally.
             const WORTH = {
@@ -1276,7 +1276,8 @@
                     let p = s.periods[k];
                     if (!p || p.start !== b.start) p = s.periods[k] = { start: b.start, score: 0, trades: 0, sent: 0 };
                     // Apple has counted more trades than this phone: a reinstall, or another device
-                    if (num(b.trades) > p.trades) { p.score = num(b.score); p.trades = p.sent = b.trades; }
+                    if (num(b.trades) > p.trades) { p.score = num(b.score); p.trades = b.trades; }
+                    p.sent = num(b.trades); // what Apple really has, so a score that got lost is sent again
                 });
                 const day = s.periods.day;
                 if (day) {
@@ -1294,18 +1295,21 @@
                 }
                 const purse = boards.find(b => b.id === MONEY), won = Math.floor(lifetime());
                 // First time here with less than Apple has: a reinstall, so go on from Apple's number
-                if (purse && !s.money) s.money = { base: Math.max(0, num(purse.score) - won), sent: num(purse.score) };
+                if (purse && !s.money) s.money = { base: Math.max(0, num(purse.score) - won), sent: 0 };
+                if (purse) s.money.sent = num(purse.score);
                 save();
                 const scores = LISTS.filter(([k, id]) => s.periods[k] && s.periods[k].sent !== s.periods[k].trades && boards.some(b => b.id === id))
                     .map(([k, id]) => ({ p: s.periods[k], id, score: Math.round(s.periods[k].score), trades: s.periods[k].trades }));
                 const money = purse ? Math.min(MAX_MONEY, s.money.base + won) : 0;
                 if (purse && money > s.money.sent) scores.push({ id: MONEY, score: money, trades: 0 });
                 if (scores.length) {
-                    await gc.submit({ scores: scores.map(({ id, score, trades }) => ({ id, score, trades })) });
-                    scores.forEach(x => { if (x.p) x.p.sent = x.trades; else s.money.sent = x.score; });
+                    // One list that fails doesn't hold up the others. It is sent again next time.
+                    const { sent } = await gc.submit({ scores: scores.map(({ id, score, trades }) => ({ id, score, trades })) });
+                    scores.filter(x => sent.includes(x.id)).forEach(x => { if (x.p) x.p.sent = x.trades; else s.money.sent = x.score; });
                     save();
                 }
-                return true;
+                // Trades go on counting while Apple is a few behind, but no further, so losses can't be held back
+                return LISTS.every(([k]) => !s.periods[k] || s.periods[k].trades - s.periods[k].sent < MAX_UNSENT);
             };
             // One at a time. A trade that finishes meanwhile is picked up by one more round.
             const sync = () => {
@@ -1332,7 +1336,24 @@
                 },
                 join() { s.joined = true; save(); return sync(); },
                 leave() { s.joined = false; save(); }, // unsent trades stay, and are sent if the player joins again
-                entries: (id) => plugin().entries({ id, count: 25 }),
+                // The top of a list. Apple can go on showing a player's old score for minutes after taking the new one, so
+                // the player's own row shows the score from this phone, at the place it has among the others.
+                // late: '' when Apple shows the same, 'sent' when it has the new score but doesn't show it yet, 'unsent' when it hasn't taken it
+                async entries(id) {
+                    const { entries, mine, total } = await plugin().entries({ id, count: TOP });
+                    const list = LISTS.find(l => l[1] === id), p = list && s.periods[list[0]], apple = mine || entries.find(e => e.me);
+                    const own = list ? (p && p.trades ? Math.round(p.score) : null)
+                        : s.money ? Math.max(apple ? apple.score : 0, Math.min(MAX_MONEY, s.money.base + Math.floor(lifetime()))) || null : null;
+                    if (own === null || (apple && apple.score === own)) return { entries, mine: apple, late: '' };
+                    const late = (list ? p.sent === p.trades : s.money.sent >= own) ? 'sent' : 'unsent';
+                    const others = entries.filter(e => !e.me), above = others.filter(e => e.score >= own).length;
+                    const me = { rank: null, name: apple ? apple.name : '', score: own, me: true };
+                    // Below everyone shown, with more players further down: only Apple knows the place
+                    if (above === others.length && total > entries.length) return { entries: others, mine: { ...me, rank: apple && !entries.some(e => e.me) ? apple.rank : null }, late };
+                    const all = [...others.slice(0, above), me, ...others.slice(above)];
+                    all.forEach((e, i) => { e.rank = i && all[i - 1].score === e.score ? all[i - 1].rank : i + 1; });
+                    return { entries: all.slice(0, TOP), mine: me, late };
+                },
                 countMoney(fn) { lifetime = fn; },
                 // The app was asleep far past the end of a live trade: look its result up as well
                 lookUpLive() { orphan = !!s.unsent.open; sync(); },
@@ -5923,8 +5944,8 @@
             };
             const row = (e) => {
                 const d = el('div', 'rank-row' + (e.me ? ' me' : ''), '');
-                d.append(el('span', 'font-mono font-bold ' + (e.rank <= 3 ? 'text-amber-400' : 'text-slate-400'), '#' + e.rank),
-                    el('span', 'font-semibold text-slate-200', e.me ? e.name + ' (you)' : e.name),
+                d.append(el('span', 'font-mono font-bold ' + (e.rank && e.rank <= 3 ? 'text-amber-400' : 'text-slate-400'), e.rank ? '#' + e.rank : '\u2013'),
+                    el('span', 'font-semibold text-slate-200', e.me ? (e.name ? e.name + ' (you)' : 'You') : e.name),
                     el('span', 'font-mono font-bold ' + (e.score < 0 ? 'text-rose-400' : 'text-emerald-400'), money(e.score)));
                 return d;
             };
@@ -5954,9 +5975,10 @@
                 try {
                     const r = await Rank.entries(id);
                     if (stale()) return;
-                    if (!r.entries.length) return say(kind === 'live' ? 'No scores yet. Make a trade on live prices to be the first.' : 'No scores yet. Make a trade to be the first.');
+                    if (!r.entries.length && !r.mine) return say(kind === 'live' ? 'No scores yet. Make a trade on live prices to be the first.' : 'No scores yet. Make a trade to be the first.');
                     body.replaceChildren(...r.entries.map(row));
                     if (r.mine && !r.entries.some(e => e.me)) body.append(el('p', 'text-center text-slate-500 text-xs', '\u2022 \u2022 \u2022'), row(r.mine));
+                    if (r.late) body.append(el('p', 'text-center text-slate-400 text-xs pt-1', r.late === 'sent' ? 'Your new score is in. Other players may see it a few minutes later.' : 'Your new score hasn\u2019t reached Game Center yet. It\u2019s sent again by itself.'));
                 } catch (e) {
                     if (!stale()) say('The leaderboard couldn\u2019t load. Check your connection.', 'Try again', show);
                 }

@@ -101,34 +101,32 @@ public class GameCenterPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Sends { scores: [{ id, score, trades }] }. Uses the lists from the last `boards` call, so a score
     /// for a day that has just ended is refused instead of landing in the next one.
+    /// Resolves with { sent: [id] }, the lists Apple took. Rejects when it took none of them.
     @objc func submit(_ call: CAPPluginCall) {
         let scores = call.getArray("scores", JSObject.self) ?? []
         DispatchQueue.main.async {
             var failure: Error?
-            var missing = false
+            var sent: [String] = []
             let group = DispatchGroup()
             for item in scores {
                 guard let id = item["id"] as? String, let board = self.current[id],
                       let score = (item["score"] as? NSNumber)?.intValue,
                       let trades = (item["trades"] as? NSNumber)?.intValue else {
-                    missing = true
                     continue
                 }
                 group.enter()
                 board.submitScore(score, context: trades, player: GKLocalPlayer.local) { error in
                     DispatchQueue.main.async {
-                        if let error = error { failure = error }
+                        if let error = error { failure = error } else { sent.append(id) }
                         group.leave()
                     }
                 }
             }
             group.notify(queue: .main) {
-                if let failure = failure {
-                    call.reject(failure.localizedDescription)
-                } else if missing {
-                    call.reject("That list isn't open")
+                if sent.isEmpty && !scores.isEmpty {
+                    call.reject(failure?.localizedDescription ?? "That list isn't open")
                 } else {
-                    call.resolve()
+                    call.resolve(["sent": sent])
                 }
             }
         }
