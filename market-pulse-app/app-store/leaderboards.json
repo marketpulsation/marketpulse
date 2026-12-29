@@ -15,11 +15,6 @@
     "days": 30
   },
   {
-    "id": "mp_live_week",
-    "name": "Live: this week",
-    "days": 7
-  },
-  {
     "id": "mp_money",
     "name": "All money"
   }

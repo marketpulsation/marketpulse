@@ -145,6 +145,7 @@
         /* Larger screens (iPad, landscape phones): stay clear of the status bar, notch and home bar */
         header { padding: var(--sat) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
         @media (min-width: 640px) {
+            #marketSelector { min-width: 184px; } /* room for the longest market name */
             main, #appFooter { padding-left: max(1.5rem, env(safe-area-inset-left, 0px)) !important; padding-right: max(1.5rem, env(safe-area-inset-right, 0px)) !important; }
             #appFooter { padding-bottom: calc(1.5rem + var(--sab)); }
         }
@@ -864,15 +865,17 @@
         // project, so the update heads-up knows when the App Store has something newer.
         const APP_VERSION = '1.0.2';
 
-        // Live crypto is in the iPhone and iPad app only for now. Set this to true to bring it back to the
-        // browser version.
+        // Live crypto is hidden until Coinbase allows it in writing. Set these to true to bring it back to
+        // the iPhone and iPad app, and to the browser version. The Live leaderboard also has to go back into
+        // app-store/leaderboards.json.
+        const LIVE_CRYPTO_IN_APP = false;
         const LIVE_CRYPTO_ON_WEB = false;
         const IN_APP = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
 
         // Switches for finished features. Turn one off to hold it back for a later update: players then
         // have no way in to it, and anything already saved for it is kept.
         const FEATURES = {
-            liveCrypto: IN_APP || LIVE_CRYPTO_ON_WEB, // off: no live markets, Target tool or live achievements
+            liveCrypto: IN_APP ? LIVE_CRYPTO_IN_APP : LIVE_CRYPTO_ON_WEB, // off: no live markets, Target tool, Live leaderboard or live achievements
             startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
             dailyChallenge: true,
             priceTargets: true,    // Target tool on the live charts
@@ -1159,7 +1162,7 @@
             };
             const PERIODS = { // the lists that start again
                 practice: [['day', 'mp_day'], ['week', 'mp_week'], ['month', 'mp_month']],
-                live: [['liveWeek', 'mp_live_week']]
+                live: FEATURES.liveCrypto ? [['liveWeek', 'mp_live_week']] : []
             };
             const LISTS = [...PERIODS.practice, ...PERIODS.live];
             const plugin = () => (FEATURES.leaderboard && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.GameCenter) || null;
@@ -1234,7 +1237,7 @@
                     s.periods = {}; s.liveDay = null; s.money = null;
                 }
                 s.player = who.player;
-                if (orphan && s.unsent.open) await lookUp();
+                if (FEATURES.liveCrypto && orphan && s.unsent.open) await lookUp();
                 const { boards } = await gc.boards({ ids: [...LISTS.map(l => l[1]), MONEY] });
                 LISTS.forEach(([k, id]) => {
                     const b = boards.find(x => x.id === id);
@@ -1570,7 +1573,14 @@
                         { id: 'note_10', title: 'Trade Reviewer', desc: 'Write notes on 10 trades.', target: 10, get: (s) => s.notesWritten }
                     ] }
                 ];
-                if (!FEATURES.liveCrypto) this.families = this.families.filter(f => f.key !== 'live');
+                if (!FEATURES.liveCrypto) {
+                    // Three others take the place of the live ones, so there are still 100. Earned live ones stay saved.
+                    const family = (key) => this.families.find(f => f.key === key);
+                    this.families = this.families.filter(f => f.key !== 'live');
+                    family('comeback').stages.push(5);
+                    family('leverage').custom.splice(2, 0, { id: 'lev2_50', title: 'Double Up 50', desc: 'Win 50 trades with 2x leverage.', target: 50, get: (s) => s.lev2Wins });
+                    family('journal').custom.push({ id: 'note_25', title: 'Journal 25', desc: 'Write notes on 25 trades.', target: 25, get: (s) => s.notesWritten });
+                }
                 // While the 100 are held back, players see the ten from 1.0, worded as they were. The
                 // counters for the other 90 keep running, so nobody starts over when they arrive.
                 if (!FEATURES.moreAchievements) {
@@ -4547,9 +4557,9 @@
             const ratesEl = modal.querySelector('#mpJRates');
             const LOOK = { EASY: ['Easy', 'text-emerald-400', 'bg-emerald-500'], MEDIUM: ['Medium', 'text-amber-400', 'bg-amber-500'], HARD: ['Hard', 'text-rose-400', 'bg-rose-500'], LIVE: ['Live', 'text-sky-400', 'bg-sky-500'] };
             const renderRates = () => {
-                const rates = game.achievements.winRates();
+                const rates = game.achievements.winRates().filter(r => r.key !== 'LIVE' || FEATURES.liveCrypto || r.trades);
                 ratesEl.classList.toggle('hidden', !FEATURES.winRates || !rates.some(r => r.trades));
-                ratesEl.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Win rate by difficulty</div><div class="grid grid-cols-4 gap-1.5">`
+                ratesEl.innerHTML = `<div class="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Win rate by difficulty</div><div class="grid ${rates.length === 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-1.5">`
                     + rates.map(r => { const [name, text, bar] = LOOK[r.key]; return `<div data-rate="${r.key}" class="min-w-0 bg-slate-950/60 border border-slate-800 rounded-lg p-2">
                         <div class="text-[11px] font-semibold ${text}">${name}</div>
                         <div class="font-mono text-base font-bold ${r.trades ? 'text-white' : 'text-slate-500'}">${r.trades ? r.pct + '%' : '--'}</div>
@@ -5819,8 +5829,9 @@
                 live: { name: 'Live', sub: 'The best traders on live prices this week', lists: [['mp_live_week']],
                     rules: same + 'A typical win adds about $100, and a loss takes off the same.' + first + ' trades a day on live prices count.' },
                 money: { name: 'All money', sub: 'The most practice money won, all time', lists: [['mp_money']],
-                    rules: 'Every winning trade adds up here: practice, live, the Daily Challenge and offline, from both accounts. It\u2019s your lifetime money earned, and starting over doesn\u2019t clear it.' }
+                    rules: 'Every winning trade adds up here: practice' + (FEATURES.liveCrypto ? ', live' : '') + ', the Daily Challenge and offline, from both accounts. It\u2019s your lifetime money earned, and starting over doesn\u2019t clear it.' }
             };
+            if (!FEATURES.liveCrypto) delete KINDS.live;
             btn.classList.remove('hidden');
             const modal = document.createElement('div');
             modal.id = 'rankModal';
@@ -5872,7 +5883,7 @@
                 part('leave').classList.toggle('hidden', !Rank.joined());
                 part('count').textContent = '';
                 if (!Rank.joined()) {
-                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. Practice and Live count the trades you make after joining. All money shows your lifetime money earned.', 'Join with Game Center', () => { Rank.join(); show(); });
+                    say('Join with your Game Center account. Other players will see your Game Center nickname and your score. ' + (FEATURES.liveCrypto ? 'Practice and Live count' : 'Practice counts') + ' the trades you make after joining. All money shows your lifetime money earned.', 'Join with Game Center', () => { Rank.join(); show(); });
                     return;
                 }
                 say('Loading\u2026');
