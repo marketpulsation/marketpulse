@@ -1345,15 +1345,12 @@
                 this.ctx = null;
                 this.out = null;
                 this.music = null;
-                // Let the audio hardware sleep while the app is in the background, and pick the
-                // music back up when the player returns
+                this.stuck = false; // the iPhone stopped our sound and waking it up didn't work
+                this.checking = null;
+                // Leaving the app ends the sound, and the first sound after coming back starts it (and the music) again.
+                // An iPhone doesn't reliably wake up a sound that was asleep in the background.
                 document.addEventListener('visibilitychange', () => {
-                    if (!this.ctx) return;
-                    if (document.visibilityState === 'hidden') {
-                        if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
-                    } else if (this.music && this.enabled) {
-                        this.ctx.resume().catch(() => {});
-                    }
+                    if (this.ctx && document.visibilityState === 'hidden') this.drop();
                 });
             }
 
@@ -1388,8 +1385,7 @@
                 setTimeout(() => m.bus.disconnect(), 600);
             }
 
-            // Schedules chords a few seconds ahead. The clock stops while the app is paused,
-            // so nothing piles up in the background.
+            // Schedules chords a few seconds ahead
             musicTick(ahead = 4) {
                 const m = this.music, ctx = this.ctx;
                 if (!m) return;
@@ -1435,8 +1431,9 @@
             // notes: [[name, start (s), length (s)], ...]
             play(notes, volume = 1) {
                 const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
+                if (!AC || document.visibilityState === 'hidden') return;
                 try {
+                    if (this.stuck) this.drop();
                     if (!this.ctx) { // browsers only allow sound after the first tap
                         // Mix with music from other apps and follow the iPhone's silent switch
                         try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
@@ -1445,12 +1442,39 @@
                         this.out.gain.value = 0.25;
                         this.out.connect(this.ctx.destination);
                     }
+                    this.check();
                     if (this.ctx.state === 'running') return this.schedule(notes, volume);
-                    // iOS pauses audio after a call or a trip to the home screen. Wake it up, but
+                    // iOS pauses audio during a call, for example. Wake it up, but
                     // drop the sound if that takes long, so old sounds never play in a burst.
-                    const asked = performance.now();
-                    this.ctx.resume().then(() => { if (performance.now() - asked < 300) this.schedule(notes, volume); }).catch(() => {});
+                    const asked = performance.now(), ctx = this.ctx;
+                    ctx.resume().then(() => { if (ctx === this.ctx && performance.now() - asked < 300) this.schedule(notes, volume); }).catch(() => {});
                 } catch (e) {}
+            }
+
+            // After a call or a Game Center screen, an iPhone can leave the sound asleep for
+            // good, or say it is running while its clock stands still. Then the next sound starts with a fresh one.
+            check() {
+                if (this.checking) return;
+                const ctx = this.ctx;
+                let from = null;
+                const look = () => {
+                    this.checking = null;
+                    if (ctx !== this.ctx) return;
+                    if (from === null) { // half a second to wake up, then see if the clock moves
+                        from = ctx.currentTime;
+                        this.checking = setTimeout(look, 300);
+                    } else this.stuck = ctx.state !== 'running' || ctx.currentTime === from;
+                };
+                this.checking = setTimeout(look, 500);
+            }
+
+            drop() {
+                const ctx = this.ctx;
+                if (this.music) clearInterval(this.music.timer);
+                clearTimeout(this.checking);
+                this.ctx = this.out = this.music = this.checking = null;
+                this.stuck = false;
+                try { ctx.close().catch(() => {}); } catch (e) {}
             }
 
             schedule(notes, volume) {
