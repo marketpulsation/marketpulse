@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "id": "mp_day",
+    "name": "Practice: today",
+    "days": 1
+  },
+  {
+    "id": "mp_week",
+    "name": "Practice: this week",
+    "days": 7
+  },
+  {
+    "id": "mp_month",
+    "name": "Practice: this month",
+    "days": 30
+  },
+  {
+    "id": "mp_money",
+    "name": "All money"
+  }
+]
