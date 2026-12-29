@@ -237,32 +237,63 @@
     </style>
 </head>
 <body class="min-h-screen flex flex-col font-sans antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
-    <!-- START-UP ANIMATION (about 2 seconds, tap to skip) -->
+    <!-- START-UP ANIMATION (about 2.5 seconds, tap to skip): candles drop in and bounce, the last one lands with a flash,
+         they hop once as a wave, then the name -->
     <style>
-        #mpSplash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #090d16; cursor: pointer; animation: mpOut .35s ease-in 2s forwards; }
+        #mpSplash { position: fixed; inset: 0; z-index: 100; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #090d16; cursor: pointer; animation: mpOut .3s ease-in 2.2s forwards; }
         #mpSplash svg { width: min(230px, 60vw); height: auto; overflow: visible; }
-        #mpSplash .c { transform-box: fill-box; transform-origin: 50% 100%; transform: scaleY(0); animation: mpGrow .32s cubic-bezier(.2,.8,.3,1) forwards; animation-delay: calc(var(--i) * .13s + .1s); }
-        #mpSplash .g { transform-box: fill-box; transform-origin: 0 50%; transform: scaleX(0); animation: mpWide .4s ease-out .95s forwards; }
-        #mpSplash .n { opacity: 0; color: #fff; font: 700 24px Inter, system-ui, sans-serif; letter-spacing: .14em; padding-left: .14em; animation: mpIn .4s ease-out 1.15s forwards; }
-        @keyframes mpGrow { to { transform: scaleY(1); } }
-        @keyframes mpWide { to { transform: scaleX(1); } }
-        @keyframes mpIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-        @keyframes mpOut { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+        #mpSplash .c, #mpSplash .w { transform-box: fill-box; transform-origin: 50% 100%; }
+        #mpSplash .c { animation: mpDrop .8s calc(var(--i) * .1s + .05s) both; }
+        #mpSplash .w { animation: mpHop .4s calc(var(--i) * .05s + 1.3s) both; }
+        #mpSplash .b { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; }
+        #mpSplash .glow { animation: mpGlow 1.1s .84s forwards; }
+        #mpSplash .ring { animation: mpRing .6s cubic-bezier(.1,.7,.3,1) .84s forwards; }
+        #mpSplash .rays { animation: mpRays .55s cubic-bezier(.1,.7,.3,1) .84s forwards; }
+        #mpSplash .flash { animation: mpFlash .45s ease-out .84s forwards; }
+        #mpSplash .n { color: #fff; font: 700 24px Inter, system-ui, sans-serif; letter-spacing: .14em; padding-left: .14em; white-space: nowrap; }
+        #mpSplash .n span { display: inline-block; transform-origin: 50% 100%; animation: mpPop .5s calc(var(--i) * .035s + .95s) both; }
+        @keyframes mpDrop {
+            0% { opacity: 0; transform: translateY(-420px) scale(.8, 1.3); animation-timing-function: cubic-bezier(.5,0,.9,.6); }
+            9% { opacity: 1; }
+            38% { transform: translateY(0) scale(.88, 1.15); animation-timing-function: ease-out; }
+            45% { transform: translateY(0) scale(1.5, .55); animation-timing-function: cubic-bezier(.2,.6,.4,1); }
+            62% { transform: translateY(-24px) scale(.9, 1.12); animation-timing-function: cubic-bezier(.6,0,.8,.4); }
+            76% { transform: translateY(0) scale(1.22, .8); animation-timing-function: cubic-bezier(.2,.6,.4,1); }
+            87% { transform: translateY(-6px) scale(.97, 1.04); animation-timing-function: ease-in; }
+            95% { transform: translateY(0) scale(1.06, .94); }
+            100% { transform: none; }
+        }
+        @keyframes mpHop { 0%, 100% { transform: none; } 40% { transform: translateY(-13px) scale(.94, 1.08); animation-timing-function: ease-in; } 78% { transform: scale(1.14, .87); } }
+        @keyframes mpPop {
+            0% { opacity: 0; transform: translateY(26px) scale(.4); animation-timing-function: ease-out; }
+            45% { opacity: 1; transform: translateY(-9px) scale(1.12, 1.2); animation-timing-function: ease-in; }
+            72% { transform: translateY(0) scale(1.12, .84); }
+            100% { opacity: 1; transform: none; }
+        }
+        @keyframes mpGlow { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.15); } 55% { opacity: .45; transform: scale(.9); } 78% { opacity: .75; transform: scale(1.02); } 100% { opacity: .5; transform: none; } }
+        @keyframes mpRing { from { opacity: 1; transform: scale(.25); } to { opacity: 0; transform: scale(1.15); } }
+        @keyframes mpRays { 0% { opacity: 0; transform: scale(.35); } 15% { opacity: 1; } to { opacity: 0; transform: scale(1.2); } }
+        @keyframes mpFlash { from { opacity: 1; } to { opacity: 0; } }
+        @keyframes mpOut { to { opacity: 0; transform: scale(1.06); visibility: hidden; pointer-events: none; } }
         @media (prefers-reduced-motion: reduce) {
             #mpSplash { animation-delay: .7s; }
-            #mpSplash .c, #mpSplash .g, #mpSplash .n { animation: none; transform: none; opacity: 1; }
+            #mpSplash .c, #mpSplash .w, #mpSplash .b, #mpSplash .n span { animation: none; }
+            #mpSplash .glow { opacity: .5; }
         }
     </style>
     <div id="mpSplash" aria-hidden="true">
         <svg viewBox="0 0 200 120" fill="none">
-            <rect class="g" x="83" y="58" width="101" height="20" fill="#fbbf24" fill-opacity=".16" stroke="#fbbf24" stroke-opacity=".8" stroke-dasharray="3 3"/>
-            <g class="c" style="--i:0"><path d="M30 80v34" stroke="#f43f5e" stroke-width="2"/><rect x="23" y="88" width="14" height="18" fill="#f43f5e"/></g>
-            <g class="c" style="--i:1"><path d="M62 78v34" stroke="#10b981" stroke-width="2"/><rect x="55" y="84" width="14" height="20" fill="#10b981"/></g>
-            <g class="c" style="--i:2"><path d="M94 38v50" stroke="#10b981" stroke-width="2"/><rect x="87" y="44" width="14" height="40" fill="#10b981"/></g>
-            <g class="c" style="--i:3"><path d="M126 22v36" stroke="#10b981" stroke-width="2"/><rect x="119" y="28" width="14" height="22" fill="#10b981"/></g>
-            <g class="c" style="--i:4"><path d="M158 6v34" stroke="#10b981" stroke-width="2"/><rect x="151" y="12" width="14" height="20" fill="#10b981"/></g>
+            <defs><radialGradient id="mpGlowFill"><stop stop-color="#34d399" stop-opacity=".75"/><stop offset=".45" stop-color="#10b981" stop-opacity=".25"/><stop offset="1" stop-color="#10b981" stop-opacity="0"/></radialGradient></defs>
+            <g class="w" style="--i:0"><g class="c"><path d="M30 80v34" stroke="#f43f5e" stroke-width="2"/><rect x="23" y="88" width="14" height="18" rx="1.5" fill="#f43f5e"/></g></g>
+            <g class="w" style="--i:1"><g class="c"><path d="M62 78v34" stroke="#10b981" stroke-width="2"/><rect x="55" y="84" width="14" height="20" rx="1.5" fill="#10b981"/></g></g>
+            <g class="w" style="--i:2"><g class="c"><path d="M94 38v50" stroke="#10b981" stroke-width="2"/><rect x="87" y="44" width="14" height="40" rx="1.5" fill="#10b981"/></g></g>
+            <g class="w" style="--i:3"><g class="c"><path d="M126 22v36" stroke="#10b981" stroke-width="2"/><rect x="119" y="28" width="14" height="22" rx="1.5" fill="#10b981"/></g></g>
+            <circle class="b glow" cx="158" cy="8" r="62" fill="url(#mpGlowFill)"/>
+            <circle class="b ring" cx="158" cy="8" r="44" stroke="#6ee7b7" stroke-width="3"/>
+            <path class="b rays" d="M213.2 25.9L222.7 29.0M190.9 53.3L205.0 72.7M158.0 66.0L158.0 76.0M125.1 53.3L111.0 72.7M102.8 25.9L93.3 29.0M104.7 -9.3L81.9 -16.7M123.9 -38.9L118.0 -47.0M158.0 -48.0L158.0 -72.0M192.1 -38.9L198.0 -47.0M211.3 -9.3L234.1 -16.7" stroke="#d1fae5" stroke-width="2.5" stroke-linecap="round"/>
+            <g class="w" style="--i:4"><g class="c" style="--i:4.8"><path d="M158 -22v62" stroke="#34d399" stroke-width="2.5"/><rect x="149" y="-13" width="18" height="44" rx="2" fill="#34d399"/><rect class="b flash" x="149" y="-13" width="18" height="44" rx="2" fill="#fff"/></g></g>
         </svg>
-        <div class="n">MARKET PULSE</div>
+        <div class="n"><span style="--i:0">M</span><span style="--i:1">A</span><span style="--i:2">R</span><span style="--i:3">K</span><span style="--i:4">E</span><span style="--i:5">T</span><span style="--i:6">&nbsp;</span><span style="--i:7">P</span><span style="--i:8">U</span><span style="--i:9">L</span><span style="--i:10">S</span><span style="--i:11">E</span></div>
     </div>
     <script>
         (function () {
