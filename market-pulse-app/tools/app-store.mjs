@@ -6,7 +6,10 @@
 //   node tools/app-store.mjs leaderboards   creates the leaderboards from app-store/leaderboards.json that are missing
 //   node tools/app-store.mjs signing        turns Game Center on for the app ID and makes an App Store profile that allows it
 //   node tools/app-store.mjs submit         sends the uploaded build and any new leaderboards to App Review together
-//                                           (Apple wants an app's first leaderboards in the same submission)
+//                                           (Apple wants an app's first leaderboards in the same submission).
+//                                           With Pro on, the subscriptions in release.json go along. Apple says an app's first
+//                                           subscriptions are added on its website: if it refuses them here, the draft stays
+//                                           unsent, and is finished by hand in App Store Connect
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -31,6 +34,12 @@ for (const key of ['whatsNew', 'reviewNotes']) {
 // The App Store description is optional: without it, the one already on the App Store stays
 if ('description' in release && (typeof release.description !== 'string' || !release.description.trim() || release.description.length > 4000 || /[<>]/.test(release.description))) fail('description is empty, over 4,000 characters, or has < or > in it.');
 if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn't mention ${release.version}.`);
+
+// Pro needs both: the key that turns it on in the app, and the subscriptions that go to Apple with this version
+const products = release.subscriptions || [];
+const proKey = (read('www/index.html').match(/revenueCatAppleKey: '([^']*)'/) || [])[1] || '';
+const proReady = !!proKey === products.length > 0;
+const proProblem = proKey ? 'Pro is switched on in the app, but release.json lists no subscriptions.' : 'release.json lists subscriptions, but Pro is switched off in the app (no RevenueCat key).';
 
 // Codemagic can hand a value over directly, or as @file:<path> or @env:<name>
 const setting = (name) => {
@@ -65,6 +74,30 @@ async function api(method, path, data, included) {
     if (method === 'GET' && res.status === 404) return null;
     if (!res.ok) fail(`${method} ${path.split('?')[0]} answered ${res.status}. ${text}`);
     return text ? JSON.parse(text).data : null;
+}
+
+// Where each subscription in release.json stands at Apple: the draft versions that can go to App Review, and what is missing
+const OPEN = ['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW', 'REJECTED', 'DEVELOPER_REJECTED'];
+async function subscriptions(appId) {
+    const items = [], problems = [], found = [];
+    for (const group of await api('GET', `/v1/apps/${appId}/subscriptionGroups?limit=50`) || []) {
+        const mine = (await api('GET', `/v1/subscriptionGroups/${group.id}/subscriptions?limit=50`)).filter(s => products.includes(s.attributes.productId));
+        if (!mine.length) continue;
+        for (const s of mine) {
+            const { productId, state, subscriptionPeriod } = s.attributes;
+            found.push(productId);
+            console.log(`Subscription ${productId}: ${state}, ${subscriptionPeriod}.`);
+            if (['APPROVED', 'WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(state)) continue;
+            const draft = (await api('GET', `/v1/subscriptions/${s.id}/versions?limit=50`)).find(v => OPEN.includes(v.attributes.state));
+            if (state === 'MISSING_METADATA' || !draft) problems.push(`${productId} isn't finished in App Store Connect (${state}).`);
+            else items.push(['subscriptionVersion', 'subscriptionVersions', draft.id]);
+        }
+        // Apple wants the group's own name reviewed together with its first subscriptions
+        const names = (await api('GET', `/v1/subscriptionGroups/${group.id}/versions?limit=50`)).find(v => OPEN.includes(v.attributes.state));
+        if (names) items.push(['subscriptionGroupVersion', 'subscriptionGroupVersions', names.id]);
+    }
+    for (const id of products) if (!found.includes(id)) problems.push(`${id} isn't at Apple.`);
+    return { items, problems };
 }
 
 const leaderboards = (detailId) => api('GET', `/v1/gameCenterDetails/${detailId}/gameCenterLeaderboardsV2?limit=50`);
@@ -161,7 +194,13 @@ if (busy) {
 if (versions.some(v => v.attributes.versionString === release.version && LIVE.includes(state(v)))) fail(`${release.version} has already been released.`);
 if (!busy) console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
 
+if (['check', 'rehearse'].includes(process.argv[2])) {
+    if (!proReady) console.log('Not ready to submit: ' + proProblem);
+    for (const problem of (await subscriptions(app.id)).problems) console.log('Not ready to submit: ' + problem);
+}
+
 if (process.argv[2] === 'prepare') {
+    if (!proReady) fail(proProblem);
     const attributes = { versionString: release.version, releaseType: release.releaseType };
     version = version
         ? await api('PATCH', `/v1/appStoreVersions/${version.id}`, { type: 'appStoreVersions', id: version.id, attributes })
@@ -183,6 +222,7 @@ if (process.argv[2] === 'prepare') {
     await api('PATCH', `/v1/appStoreReviewDetails/${review.id}`, { type: 'appStoreReviewDetails', id: review.id, attributes: { notes: release.reviewNotes, demoAccountRequired: false } });
     console.log(`App Review notes saved. Version ${release.version} is ready for Codemagic to submit.`);
 } else if (process.argv[2] === 'submit') {
+    if (!proReady) fail(proProblem);
     if (!version || version.attributes.versionString !== release.version) fail(`version ${release.version} isn't open. Run prepare first.`);
     const [build] = await api('GET', `/v1/builds?filter[app]=${app.id}&filter[preReleaseVersion.version]=${release.version}&filter[preReleaseVersion.platform]=IOS&filter[processingState]=VALID&filter[expired]=false&sort=-uploadedDate&limit=1`);
     if (!build) fail(`no finished build of ${release.version} at Apple yet.`);
@@ -200,6 +240,10 @@ if (process.argv[2] === 'prepare') {
         }
     }
 
+    const pro = await subscriptions(app.id);
+    if (pro.problems.length) fail(pro.problems.join(' '));
+    items.push(...pro.items);
+
     await api('PATCH', `/v1/appStoreVersions/${version.id}/relationships/build`, { type: 'builds', id: build.id });
     const gameCenter = await api('GET', `/v1/appStoreVersions/${version.id}/gameCenterAppVersion`)
         || await api('POST', '/v1/gameCenterAppVersions', { type: 'gameCenterAppVersions', relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } });
@@ -208,7 +252,7 @@ if (process.argv[2] === 'prepare') {
     // A draft left by a run that stopped halfway is picked up again
     const [draft] = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`);
     const submission = draft || await api('POST', '/v1/reviewSubmissions', { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } });
-    const added = draft ? await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion,gameCenterLeaderboardVersion&limit=50`) : [];
+    const added = draft ? await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion,gameCenterLeaderboardVersion,subscriptionVersion,subscriptionGroupVersion&limit=50`) : [];
     const has = (item, [name, , id]) => item.relationships?.[name]?.data?.id === id;
     if (added.some(a => !items.some(i => has(a, i)))) fail('a draft submission at Apple holds something else. Look at it in App Store Connect first.');
     for (const item of items) {
@@ -220,7 +264,7 @@ if (process.argv[2] === 'prepare') {
         });
     }
     await api('PATCH', `/v1/reviewSubmissions/${submission.id}`, { type: 'reviewSubmissions', id: submission.id, attributes: { submitted: true } });
-    console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.length - 1} new leaderboards.`);
+    console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.filter(i => i[0] === 'gameCenterLeaderboardVersion').length} new leaderboards and ${items.filter(i => i[0] === 'subscriptionVersion').length} new subscriptions.`);
 } else if (!['check', 'rehearse'].includes(process.argv[2])) {
     fail('say check, rehearse, prepare, leaderboards, signing or submit.');
 }
