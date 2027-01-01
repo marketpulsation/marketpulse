@@ -35,6 +35,12 @@ for (const key of ['whatsNew', 'reviewNotes']) {
 if ('description' in release && (typeof release.description !== 'string' || !release.description.trim() || release.description.length > 4000 || /[<>]/.test(release.description))) fail('description is empty, over 4,000 characters, or has < or > in it.');
 if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn't mention ${release.version}.`);
 
+// SCHEDULED: once approved, the version waits for releaseDate (a whole hour in UTC). A date that has passed means: as soon as it's approved
+if (!['AFTER_APPROVAL', 'MANUAL', 'SCHEDULED'].includes(release.releaseType)) fail('releaseType in release.json must be AFTER_APPROVAL, MANUAL or SCHEDULED.');
+if (release.releaseType === 'SCHEDULED' && !/^\d{4}-\d\d-\d\dT\d\d:00:00Z$/.test(release.releaseDate || '')) fail('releaseDate in release.json must look like 2027-01-07T17:00:00Z.');
+const scheduled = release.releaseType === 'SCHEDULED' && Date.parse(release.releaseDate) > Date.now();
+const timing = scheduled ? { releaseType: 'SCHEDULED', earliestReleaseDate: release.releaseDate } : { releaseType: release.releaseType === 'SCHEDULED' ? 'AFTER_APPROVAL' : release.releaseType, earliestReleaseDate: null };
+
 // Pro needs both: the key that turns it on in the app, and the subscriptions that go to Apple with this version
 const products = release.subscriptions || [];
 const proKey = (read('www/index.html').match(/revenueCatAppleKey: '([^']*)'/) || [])[1] || '';
@@ -216,6 +222,7 @@ if (versions.some(v => v.attributes.versionString === release.version && LIVE.in
 if (!busy) console.log(version ? `The open version ${version.attributes.versionString} will be used.` : `A new version ${release.version} will be created.`);
 
 if (['check', 'rehearse'].includes(process.argv[2])) {
+    console.log(`Release: ${scheduled ? 'not before ' + release.releaseDate : timing.releaseType}.`);
     if (!proReady) console.log('Not ready to submit: ' + proProblem);
     for (const problem of (await subscriptions(app.id)).problems) console.log('Not ready to submit: ' + problem);
     await details(app.id);
@@ -223,7 +230,7 @@ if (['check', 'rehearse'].includes(process.argv[2])) {
 
 if (process.argv[2] === 'prepare') {
     if (!proReady) fail(proProblem);
-    const attributes = { versionString: release.version, releaseType: release.releaseType };
+    const attributes = { versionString: release.version, ...timing };
     version = version
         ? await api('PATCH', `/v1/appStoreVersions/${version.id}`, { type: 'appStoreVersions', id: version.id, attributes })
         : await api('POST', '/v1/appStoreVersions', {
