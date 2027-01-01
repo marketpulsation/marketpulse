@@ -127,6 +127,19 @@
         .animate-toast-out {
             animation: toastFadeOut 0.28s ease-in forwards;
         }
+        /* Pop-ups can be swiped away (a tap closes them too) */
+        #toastContainer { z-index: 70; } /* readable in front of any window */
+        #toastContainer > * { pointer-events: auto; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+        #mpUpdate { touch-action: pan-x; }
+        #btnVoice .mp-mic { display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; border-radius: 50%; }
+        #btnVoice[aria-pressed="true"] { color: #6ee7b7; border-color: rgba(16, 185, 129, .5); background: rgba(16, 185, 129, .14); }
+        #btnVoice[aria-pressed="true"] .mp-mic { animation: micPulse 1.4s ease-in-out infinite; }
+        .mp-switch { flex: none; width: 48px; height: 28px; padding: 3px; border-radius: 99px; background: #475569; cursor: pointer; transition: background .15s; }
+        .mp-switch span { display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .15s; }
+        .mp-switch[aria-checked="true"] { background: #059669; }
+        .mp-switch[aria-checked="true"] span { transform: translateX(20px); }
+        @keyframes micPulse { 50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, .22); } }
+        @media (prefers-reduced-motion: reduce) { #btnVoice .mp-mic { animation: none !important; } }
 
         /* Phones: stats in one row, buttons on their own full-width row */
         @media (max-width: 639px) {
@@ -185,6 +198,8 @@
             #tradeDock .btn-long > span, #tradeDock .btn-short > span { display: none; }
             #tradeDock #mpDockBtns > div { margin-bottom: 0; }
             #mpDockTop { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+            #mpDockTop #btnVoice { width: auto; margin: 0; white-space: nowrap; flex: 1; }
+            html[data-voice] #mpDockTop .mp-long { display: none; } /* room for the voice button */
             #mpDockTop #btnSkipSetup { width: auto; white-space: nowrap; }
             #mpDockSize { white-space: nowrap; font-size: 12px; padding: 8px 0; color: #cbd5e1; font-weight: 600; }
             #mpDockSize u { color: #818cf8; text-underline-offset: 3px; margin-left: 6px; }
@@ -412,7 +427,7 @@
                 <button type="button" data-mode="standard" class="mode-btn" aria-pressed="true">Main account</button>
                 <button type="button" data-mode="zero" class="mode-btn" aria-pressed="false">Start from zero</button>
             </div>
-            <button type="button" id="btnRank" class="hidden" aria-label="Leaderboard"><span aria-hidden="true">🏆</span> Ranks</button>
+            <button type="button" id="btnRank" class="hidden" aria-label="Ranks"><span aria-hidden="true">🏆</span> Ranks</button>
             </div>
 
             <!-- Chart Header Toolbar -->
@@ -644,7 +659,7 @@
                     <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
                     </svg>
-                    <span>No Clear Edge — Skip Setup</span>
+                    <span><span class="mp-long">No Clear Edge — </span>Skip<span class="mp-long"> Setup</span></span>
                 </button>
             </div>
 
@@ -915,6 +930,8 @@
             moreAchievements: true, // 100 achievements in 16 families. Off: the ten from 1.0
             leaderboard: !ON_ANDROID, // Game Center lists, iPhone and iPad app only
             winRates: true,         // win rate on Easy, Medium, Hard and live charts, in the Trade Journal
+            voice: !ON_ANDROID,     // play by speaking, iPhone and iPad app only (VoicePlugin.swift)
+            startEveryTime: IN_APP, // "Before you start" on every opening, not only the first, so a friend sees what this is
             tradeReplays: true      // play any finished trade back, from the result card or the journal
         };
 
@@ -3350,7 +3367,7 @@
                 const zoomBox = document.createElement('div');
                 zoomBox.className = 'absolute left-2 bottom-1.5 z-10 flex items-center gap-1';
                 const zb = 'w-7 h-6 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-sm font-semibold leading-none cursor-pointer';
-                zoomBox.innerHTML = `<button type="button" data-z="out" class="${zb}" aria-label="Zoom out">\u2212</button><button type="button" data-z="in" class="${zb}" aria-label="Zoom in">+</button><button type="button" data-z="fit" class="hidden h-6 px-2 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-semibold cursor-pointer" aria-label="Show the whole chart">Fit</button>`;
+                zoomBox.innerHTML = `<button type="button" data-z="out" class="${zb}" aria-label="Zoom out">\u2212</button><button type="button" data-z="in" class="${zb}" aria-label="Zoom in">+</button><button type="button" data-z="fit" class="hidden h-6 px-2 rounded-md bg-slate-950/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 text-[11px] font-semibold cursor-pointer" aria-label="Fit the whole chart">Fit</button>`;
                 this.chart.canvas.parentElement.appendChild(zoomBox);
                 const fitBtn = zoomBox.querySelector('[data-z="fit"]');
                 zoomBox.addEventListener('click', (e) => {
@@ -4951,7 +4968,7 @@
                 + '<p>Market Pulse is a practice simulator that uses virtual money. It is for education and entertainment only. You cannot deposit, win or lose real money.</p>'
                 + '<p>' + (FEATURES.liveCrypto ? 'Charts may be simulated or use live crypto prices, but every trade is pretend.' : 'Charts are simulated and every trade is pretend.') + ' Nothing in this app is financial, investment or trading advice. Practice results do not predict real results, and real trading can lose money.</p>'
                 + '<p class="text-xs text-slate-400">You must be 13 or older. By tapping I agree, you accept the <a href="legal/terms.html" data-legal="terms" class="text-indigo-300 underline underline-offset-2">Terms of Use</a> and <a href="legal/privacy.html" data-legal="privacy" class="text-indigo-300 underline underline-offset-2">Privacy Policy</a>.</p>'
-                + '</div><div class="p-4 border-t border-slate-800 text-right"><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I agree</button></div></div>';
+                + '</div><div class="p-4 border-t border-slate-800 flex items-center justify-between gap-3"><a href="#" data-guide class="text-xs text-slate-400 hover:text-slate-200 underline underline-offset-2">How to play</a><button type="button" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">I agree</button></div></div>';
             // The browser version starts with one short window. The full guide is one tap away.
             if (!IN_APP) dm.innerHTML = '<div role="dialog" aria-modal="true" aria-labelledby="mpDisclaimerTitle" class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl">'
                 + '<div class="p-5 pb-2"><h3 id="mpDisclaimerTitle" class="text-lg font-bold text-white">Long or short?</h3></div>'
@@ -4971,8 +4988,22 @@
                 } catch (e) {}
                 dm.classList.add('hidden');
                 if (!seen && IN_APP) gm.classList.remove('hidden');
+                seen = true;
             });
-            if (!accepted) dm.classList.remove('hidden');
+            const welcome = () => dm.classList.remove('hidden');
+            if (FEATURES.startEveryTime) {
+                // An iPhone often keeps the app open in the background, so coming back after a while counts as opening it
+                const AWAY = 10 * 60000;
+                let left = 0;
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'hidden') { left = Date.now(); return; }
+                    const away = left ? Date.now() - left : 0;
+                    left = 0;
+                    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+                    if (away >= AWAY && !typing && g.phase !== 'ANIMATING' && !g.isDialogOpen()) welcome();
+                });
+            }
+            if (!accepted || FEATURES.startEveryTime) welcome();
             else if (!seen && IN_APP) setTimeout(() => gm.classList.remove('hidden'), 600);
         })();
 
@@ -5458,6 +5489,213 @@
         })();
 
         // ==========================================
+        // POP-UPS: swipe one away, or tap it
+        // ==========================================
+        // dirs: the ways a pop-up can leave. It follows the finger, and springs back after a short pull
+        const swipeAway = (el, dirs, onGone) => {
+            let id = null, x0 = 0, y0 = 0, t0 = 0, dx = 0, dy = 0, gone = false;
+            const part = (e) => e.target.closest('button, a, [data-noswipe]');
+            const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const move = (x, y, fade) => { el.style.transform = `translate(${x}px, ${y}px)`; el.style.opacity = String(fade); };
+            el.addEventListener('pointerdown', (e) => {
+                if (gone || id !== null || e.button > 0 || part(e)) return;
+                id = e.pointerId; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = dy = 0;
+                try { el.setPointerCapture(id); } catch (err) {}
+            });
+            el.addEventListener('pointermove', (e) => {
+                if (gone || e.pointerId !== id) return;
+                const x = e.clientX - x0, y = e.clientY - y0;
+                // One direction at a time, and only the ways it may leave
+                const side = Math.abs(x) > Math.abs(y);
+                dx = side && dirs.includes(x < 0 ? 'left' : 'right') ? x : 0;
+                dy = !side && dirs.includes(y < 0 ? 'up' : 'down') ? y : 0;
+                el.classList.remove('animate-toast-in', 'animate-outcome'); // a running animation would hold it in place
+                el.style.transition = 'none';
+                move(dx, dy, Math.max(0.3, 1 - Math.hypot(dx, dy) / 260));
+            });
+            const end = (e, lost) => {
+                if (gone || e.pointerId !== id) return;
+                id = null;
+                const far = Math.hypot(dx, dy), fast = far / Math.max(1, performance.now() - t0);
+                const tapped = !lost && far < 1 && Math.hypot(e.clientX - x0, e.clientY - y0) < 8;
+                el.style.transition = calm ? 'none' : 'transform .2s ease-out, opacity .2s ease-out';
+                if (!lost && (far > 56 || (far > 16 && fast > 0.45))) {
+                    gone = true;
+                    el.style.pointerEvents = 'none';
+                    move(Math.sign(dx) * 420, Math.sign(dy) * 180, 0);
+                    setTimeout(onGone, calm ? 0 : 200);
+                } else if (tapped && dirs.includes('tap')) {
+                    gone = true;
+                    el.style.pointerEvents = 'none';
+                    el.style.opacity = '0';
+                    setTimeout(onGone, calm ? 0 : 200);
+                } else move(0, 0, 1);
+            };
+            el.addEventListener('pointerup', (e) => end(e, false));
+            el.addEventListener('pointercancel', (e) => end(e, true));
+        };
+        // Every small pop-up goes through this box, whichever part of the game shows it
+        (() => {
+            const box = document.getElementById('toastContainer');
+            const ready = (el) => swipeAway(el, ['left', 'right', 'up', 'tap'], () => el.remove());
+            [...box.children].forEach(ready);
+            new MutationObserver((list) => list.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) ready(n); }))).observe(box, { childList: true });
+        })();
+
+        // ==========================================
+        // VOICE: play by speaking
+        // ==========================================
+        // The iPhone turns speech into text by itself and sends it here. A command presses the same button
+        // a finger would, so every rule about when a trade can be placed stays the same.
+        (() => {
+            const V = FEATURES.voice && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Voice;
+            if (!V) return;
+            const $ = (id) => document.getElementById(id);
+            const WORDS = {
+                up: ['up', 'long', 'buy', 'higher'],
+                down: ['down', 'short', 'sell', 'lower'],
+                next: ['next', 'skip'],
+                off: ['stop listening', 'voice off']
+            };
+            const SETTLE = 300;        // a word can still change for a moment while it is being heard
+            const FORGET = 1300;       // talk that wasn't a command is dropped after this much silence
+            const IDLE = 3 * 60000;    // switches itself off when no command is heard for this long
+            const LONGEST = 3;         // "go up now" is a command, a whole sentence is not
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'btnVoice';
+            btn.className = 'w-full mt-2 py-2 px-3 rounded-lg bg-slate-850 text-slate-300 border border-slate-700/80 text-xs font-medium cursor-pointer';
+            btn.innerHTML = '<svg class="mp-mic" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg><span></span>';
+            document.documentElement.dataset.voice = '';
+            $('btnSkipSetup').after(btn);
+            let on = false, busy = false, settle = null, forget = null, idle = null, label = null;
+            const text = (t) => { btn.lastElementChild.textContent = t; };
+            const show = () => {
+                clearTimeout(label);
+                btn.setAttribute('aria-pressed', String(on));
+                btn.setAttribute('aria-label', on ? 'Voice, listening' : 'Voice, off');
+                text(on ? 'Listening' : 'Voice');
+            };
+            const flash = (t) => { text(t); clearTimeout(label); label = setTimeout(show, 1400); };
+            show();
+
+            const command = (said) => {
+                const words = said.toLowerCase().replace(/[^a-z\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+                if (!words.length || words.length > LONGEST) return null;
+                if (words[0] === 'tap' || words[0] === 'click') return null; // meant for Apple's Voice Control, which taps the button itself
+                const line = ' ' + words.join(' ') + ' ';
+                const hits = Object.keys(WORDS).filter(k => WORDS[k].some(w => line.includes(' ' + w + ' ')));
+                return hits.length === 1 ? hits[0] : null; // "up or down" is not an answer
+            };
+            const press = (b) => { if (!b || b.disabled || !b.getClientRects().length) return false; b.click(); return true; };
+            const act = (c) => {
+                if (c === 'off') { stop(); return; }
+                if (game.isDialogOpen() || document.visibilityState === 'hidden') return;
+                const card = !$('outcomeOverlay').classList.contains('hidden');
+                let done = false;
+                if (c === 'next') done = card ? press($('btnNextChart')) : press($('btnSkipSetup'));
+                else if (!card) done = press(c === 'up' ? $('btnPredictUp') : $('btnPredictDown'));
+                if (done) flash(c === 'up' ? 'Heard: up' : c === 'down' ? 'Heard: down' : 'Heard: next');
+                else if (card && c !== 'next') flash('Say "next"');
+            };
+            const clear = () => { clearTimeout(settle); clearTimeout(forget); settle = forget = null; };
+            const wait = () => { clearTimeout(idle); idle = setTimeout(() => { stop(); game.notice('Voice switched off after 3 quiet minutes.'); }, IDLE); };
+            const again = () => { clear(); Promise.resolve(V.next()).catch(() => {}); };
+            V.addListener('heard', (e) => {
+                const said = String((e && e.text) || '');
+                if (!on || !said) return;
+                clear();
+                const c = command(said);
+                if (c) settle = setTimeout(() => { wait(); again(); act(c); }, SETTLE);
+                else forget = setTimeout(again, FORGET);
+            });
+            const ended = () => { on = false; clear(); clearTimeout(idle); if (game.sound.ctx) game.sound.drop(); show(); };
+            V.addListener('stopped', () => { if (on) ended(); });
+            const stop = () => { if (!on) return; ended(); Promise.resolve(V.stop()).catch(() => {}); };
+            const start = async () => {
+                busy = true;
+                text('Starting');
+                try {
+                    await V.start({ words: [].concat(...Object.values(WORDS)) });
+                    on = true;
+                    if (game.sound.ctx) game.sound.drop(); // the microphone changes the iPhone's sound, so ours starts again
+                    wait();
+                    game.notice('Say "up", "down" or "next". Your voice stays on this device.');
+                } catch (e) {
+                    game.notice(e && e.code === 'denied' ? 'To use voice, allow Microphone and Speech Recognition for Market Pulse in the Settings app.'
+                        : e && e.code === 'unsupported' ? 'Voice isn\u2019t available on this device.'
+                        : 'Voice couldn\u2019t start. Try again in a moment.');
+                }
+                busy = false;
+                show();
+            };
+            btn.addEventListener('click', () => { if (busy) return; if (on) stop(); else start(); });
+            // The microphone never stays on in the background
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') stop(); });
+        })();
+
+        // ==========================================
+        // ACCESSIBILITY: the vibration and voice switches in one window
+        // ==========================================
+        (() => {
+            const $ = (id) => document.getElementById(id);
+            // Each switch here works the same button as on the main screen, so the two never disagree
+            const rows = [
+                [$('btnVibration'), 'Vibration', 'Feel taps, wins and losses. Works separately from the sound button.'],
+                [$('btnVoice'), 'Voice commands', 'Say "up", "down" or "next" to play. Say "stop listening" to switch it off. Your voice stays on this device and isn\u2019t recorded.']
+            ].filter(r => r[0]);
+            if (!rows.length) return;
+            const modal = document.createElement('div');
+            modal.id = 'mpAccess';
+            modal.className = 'hidden fixed inset-0 bg-slate-950/90 z-50 flex items-center justify-center p-4';
+            modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-label', 'Accessibility');
+            modal.innerHTML = '<div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl"><div class="p-5 pb-2"><h3 class="text-lg font-bold text-white">Accessibility</h3></div>'
+                + '<div data-a="rows" class="px-5 py-2 space-y-4 overflow-y-auto"></div>'
+                + '<div class="p-4 border-t border-slate-800 text-right"><button type="button" data-a="close" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold cursor-pointer">Close</button></div></div>';
+            rows.forEach(([source, name, about]) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-4';
+                row.innerHTML = '<div class="min-w-0"><div class="text-sm font-semibold text-white"></div><p class="text-xs text-slate-400 leading-relaxed mt-0.5"></p></div><button type="button" role="switch" class="mp-switch"><span></span></button>';
+                row.querySelector('.text-sm').textContent = name;
+                row.querySelector('p').textContent = about;
+                const sw = row.querySelector('button');
+                sw.setAttribute('aria-label', name);
+                const show = () => sw.setAttribute('aria-checked', source.getAttribute('aria-pressed') || 'false');
+                new MutationObserver(show).observe(source, { attributes: true, attributeFilter: ['aria-pressed'] });
+                show();
+                sw.addEventListener('click', () => source.click());
+                modal.querySelector('[data-a="rows"]').append(row);
+            });
+            const note = document.createElement('p');
+            note.className = 'text-xs text-slate-500 leading-relaxed';
+            note.textContent = ON_ANDROID ? '' : 'The buttons also work with Voice Control in your iPhone or iPad\u2019s own Accessibility settings. Say "tap up" or "tap skip", for example.';
+            if (note.textContent) modal.querySelector('[data-a="rows"]').append(note);
+            document.body.appendChild(modal);
+            const close = () => modal.classList.add('hidden'), open = () => modal.classList.remove('hidden');
+            modal.addEventListener('click', (e) => { if (e.target === modal || e.target.closest('[data-a="close"]')) close(); });
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+            // Two ways in: the tools, and the bottom of the page
+            const tool = document.createElement('button');
+            tool.type = 'button';
+            tool.id = 'btnAccess';
+            tool.className = 'px-2.5 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-850 hover:bg-slate-800 text-slate-300 border-slate-700/80';
+            tool.textContent = 'Accessibility';
+            tool.addEventListener('click', open);
+            const strip = $('toolStrip');
+            strip.insertBefore(tool, strip.lastElementChild);
+            const first = document.querySelector('#appFooter a');
+            if (first) {
+                const link = document.createElement('a');
+                link.href = '#';
+                link.className = first.className;
+                link.textContent = 'Accessibility';
+                link.addEventListener('click', (e) => { e.preventDefault(); open(); });
+                first.before(link);
+            }
+        })();
+
+        // ==========================================
         // 7. PHONE LAYOUT: Long/Short pinned under the chart, tools tucked away
         // ==========================================
         (function () {
@@ -5500,7 +5738,7 @@
             const summary = () => {
                 const h = $('horizonLabel').textContent;
                 sizeBtn.textContent = h.startsWith('Closes') ? h : Math.round(g.allocationPct * 100) + '% \u00b7 ' + g.leverage + 'x';
-                if (!h.startsWith('Closes')) { const u = document.createElement('u'); u.textContent = 'Change'; sizeBtn.appendChild(u); }
+                if (!h.startsWith('Closes')) { const u = document.createElement('u'); u.textContent = 'Change'; sizeBtn.append(' ', u); }
             };
             const mo = new MutationObserver(summary);
             ['allocationDollar', 'buyingPowerLabel', 'horizonLabel'].forEach(id => mo.observe($(id), { childList: true, characterData: true, subtree: true }));
@@ -5508,12 +5746,13 @@
 
             // [element, phone parent]; each one returns to its original spot on wider screens
             const explainBtn = [...strip.querySelectorAll('button')].find(b => b.textContent === 'Explain this chart');
-            const closeBtn = $('btnSkipSetup').nextElementSibling;
+            const closeBtn = ($('btnVoice') || $('btnSkipSetup')).nextElementSibling;
             const moves = [
                 [$('difficultyGroup'), panel, true],
                 [$('toggleChartType'), row], [$('toggleMA'), row], [$('toggleVolume'), row],
                 [explainBtn, toolsBtn.parentElement, false, toolsBtn],
                 [strip, panel],
+                [$('btnVoice'), $('mpDockTop')],
                 [$('btnSkipSetup'), $('mpDockTop')],
                 [$('btnPredictUp').parentElement, $('mpDockBtns')],
                 [closeBtn, dock]
@@ -6048,7 +6287,7 @@
                     + '<div class="w-9 h-9 shrink-0 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 flex items-center justify-center text-lg" aria-hidden="true">\u2191</div>'
                     + '<div class="min-w-0 flex-1"><h3 id="mpUpdateTitle" class="text-sm font-bold text-white"></h3>'
                     + '<p class="text-xs text-slate-400 mt-0.5">A new version of Market Pulse is on the App Store.</p>'
-                    + '<p data-u="notes" class="hidden text-xs text-slate-300 mt-2 max-h-28 overflow-y-auto whitespace-pre-line leading-relaxed"></p></div></div>'
+                    + '<p data-u="notes" data-noswipe class="hidden text-xs text-slate-300 mt-2 max-h-28 overflow-y-auto whitespace-pre-line leading-relaxed"></p></div></div>'
                     + '<div class="flex justify-end gap-2 mt-3">'
                     + '<button type="button" data-u="later" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 bg-slate-800 hover:bg-slate-700 cursor-pointer">Later</button>'
                     + '<button type="button" data-u="go" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 cursor-pointer">Update</button></div>';
@@ -6061,6 +6300,7 @@
                 const close = () => { set(SEEN, version); card.remove(); };
                 card.querySelector('[data-u="later"]').addEventListener('click', close);
                 card.querySelector('[data-u="go"]').addEventListener('click', () => { close(); window.open(PRO_CONFIG.appStoreUrl, '_blank'); });
+                swipeAway(card, ['down'], close);
                 card.style.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 12px)'; // clear of the iPhone home bar
                 document.body.appendChild(card);
             };
