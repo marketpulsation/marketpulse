@@ -142,7 +142,7 @@
         @media (prefers-reduced-motion: reduce) { #btnVoice .mp-mic { animation: none !important; } }
 
         /* Phones: stats in one row, buttons on their own full-width row */
-        @media (max-width: 639px) {
+        @media (max-width: 639px), (max-width: 1023px) and (max-height: 899px) {
             #hudBar { display: grid; grid-template-columns: 1.35fr 1fr 1fr 1fr; gap: 6px; overflow: visible; padding-bottom: 0; }
             #hudBar > div { min-width: 0; padding-left: 8px; padding-right: 6px; white-space: nowrap; }
             #hudBar > div:last-child { grid-column: 1 / -1; padding: 0; flex-wrap: wrap; }
@@ -163,10 +163,11 @@
             #appFooter { padding-bottom: calc(1.5rem + var(--sab)); }
         }
 
-        /* ===== PHONE LAYOUT: chart and Long/Short share one screen ===== */
+        /* ===== PHONE LAYOUT: chart and Long/Short share one screen. Also for opened folding phones and
+           phones held sideways, which are wide but too short for the tablet layout ===== */
         :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); }
         #tradeDock, #mpToolsBtn, #mpToolsPanel { display: none; }
-        @media (max-width: 639px) {
+        @media (max-width: 639px), (max-width: 1023px) and (max-height: 899px) {
             #btnNextChart > span:last-child { display: none; } /* no space bar on a phone */
             /* keep content clear of the clock and Dynamic Island */
             body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--sat); background: #0f172a; z-index: 40; }
@@ -231,14 +232,25 @@
         }
         /* Upright iPad: the chart gives up some height so UP and DOWN are on screen without scrolling,
            and the result card covers the trade ticket instead of the chart */
-        @media (min-width: 640px) and (max-width: 1023px) and (orientation: portrait) {
+        @media (min-width: 640px) and (max-width: 1023px) and (min-height: 900px) and (orientation: portrait) {
             #chartWrapper { flex: none; min-height: 0; height: clamp(286px, calc(100vh - 790px), 430px); }
             #keyHints { display: none; }
             #outcomeOverlay { position: fixed; left: 1.5rem; right: 1.5rem; bottom: calc(1rem + var(--sab)); width: auto; z-index: 35; max-height: 72vh; overflow-y: auto; }
             #toastContainer { top: calc(var(--sat) + 8px); bottom: auto; }
         }
+        /* Wide but short (opened folding phones, phones held sideways): stats and buttons share a row */
+        @media (min-width: 640px) and (max-width: 1023px) and (max-height: 899px) {
+            #hudBar { display: flex; }
+            #hudBar > div { padding-left: 12px; padding-right: 12px; }
+            #tradeDock { padding-left: max(1.5rem, env(safe-area-inset-left, 0px)); padding-right: max(1.5rem, env(safe-area-inset-right, 0px)); }
+        }
+        @media (min-width: 640px) and (max-width: 1023px) and (max-height: 499px) {
+            #tradeDock { display: flex; align-items: center; gap: 16px; }
+            #mpDockTop { margin-bottom: 0; }
+            #mpDockBtns { flex: 1; }
+        }
         /* Phones: keep the header buttons on one row (the rank is shown inside the Academy) */
-        @media (max-width: 639px) {
+        @media (max-width: 639px), (max-width: 1023px) and (max-height: 899px) {
             .mp-rank, .mp-go { display: none; }
             /* The Pro button needs the room, so the row gets tighter once Pro is on */
             html[data-pro] #hudBar > div:last-child, html[data-pro] #hudBar > div:last-child > div { gap: 5px; }
@@ -5759,7 +5771,7 @@
             ].filter(m => m[0]).map(([el, to, first, before]) => ({ el, to, first, before, home: document.createComment('') }));
             moves.forEach(m => m.el.before(m.home));
 
-            const mq = window.matchMedia('(max-width: 639px)');
+            const mq = window.matchMedia('(max-width: 639px), (max-width: 1023px) and (max-height: 899px)');
             let lastH = 0;
             const fit = () => {
                 if (!mq.matches) { lastH = 0; g.chart.resize(); g.chart.render(); return; }
