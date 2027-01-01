@@ -63,11 +63,13 @@ Pro is an auto-renewing subscription sold through Apple, with RevenueCat checkin
 purchases on its servers (`@revenuecat/purchases-capacitor`). Everything lives in
 `www/index.html`:
 
-- `PRO_CONFIG` sets the RevenueCat key, the entitlement id (`pro`) and the free limits
+- `PRO_CONFIG` sets the RevenueCat key, the entitlement ids and the free limits
   (35 charts a day, the latest 10 journal entries, the first 3 lessons).
 - While `revenueCatAppleKey` is empty there is no paywall and every feature stays
   unlocked, so the app can ship before the store side is set up.
-- RevenueCat needs an entitlement called `pro` and a current offering with an Annual and
+- The key must be RevenueCat's App Store public key (`appl_`). Their test store key (`test_`) never
+  turns Pro on, and the submit tool refuses it.
+- RevenueCat needs an entitlement called `market_pulse_trading_practice_pro` (or `pro`) and a current offering with an Annual and
   a Monthly package, each attached to an App Store subscription product.
 - Free players' daily chart count is signed like the rest of the saved data. An edited
   counter counts as a used-up day, and winding the clock back doesn't reset it.

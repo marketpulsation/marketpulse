@@ -38,8 +38,8 @@ if (!release.whatsNew.includes(release.version)) fail(`the What's New text doesn
 // Pro needs both: the key that turns it on in the app, and the subscriptions that go to Apple with this version
 const products = release.subscriptions || [];
 const proKey = (read('www/index.html').match(/revenueCatAppleKey: '([^']*)'/) || [])[1] || '';
-const proReady = !!proKey === products.length > 0;
-const proProblem = proKey ? 'Pro is switched on in the app, but release.json lists no subscriptions.' : 'release.json lists subscriptions, but Pro is switched off in the app (no RevenueCat key).';
+const proReady = !!proKey === products.length > 0 && (!proKey || proKey.startsWith('appl_'));
+const proProblem = proKey && !proKey.startsWith('appl_') ? 'the RevenueCat key in the app is not the App Store one (it must start with appl_).' : proKey ? 'Pro is switched on in the app, but release.json lists no subscriptions.' : 'release.json lists subscriptions, but Pro is switched off in the app (no RevenueCat key).';
 
 // Codemagic can hand a value over directly, or as @file:<path> or @env:<name>
 const setting = (name) => {

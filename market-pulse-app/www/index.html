@@ -922,7 +922,9 @@
             // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
             // While this is empty there is no paywall and every feature stays unlocked.
             revenueCatAppleKey: '',
-            entitlement: 'pro',
+            // The entitlement's identifier in RevenueCat. Either name turns Pro on: the first is the one
+            // RevenueCat made for the project, the second is the one in our setup guide.
+            entitlements: ['market_pulse_trading_practice_pro', 'pro'],
             freeChartsPerDay: 35,
             freeJournalEntries: 10,
             freeLessons: 3,
@@ -942,7 +944,8 @@
         const Pro = (() => {
             const KEY = 'marketPulsePro', DAY_KEY = 'marketPulseDaily', DAY_MS = 86400000;
             // Pro is sold on iPhone and iPad only. The Android app is free with everything unlocked.
-            const enabled = !!PRO_CONFIG.revenueCatAppleKey && !ON_ANDROID;
+            // RevenueCat's test store key (test_) can't sell anything through Apple, so only an appl_ key counts.
+            const enabled = /^appl_/.test(PRO_CONFIG.revenueCatAppleKey) && !ON_ANDROID;
             const C = window.Capacitor;
             const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
             const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
@@ -1005,8 +1008,8 @@
                     wasEarly = true;
                 }
                 const all = info.entitlements && info.entitlements.active;
-                const ent = all ? all[PRO_CONFIG.entitlement] : null;
-                const active = !!ent && ent.isActive !== false;
+                const ent = all ? PRO_CONFIG.entitlements.map(id => all[id]).find(e => e && e.isActive !== false) : null;
+                const active = !!ent;
                 const exp = active && ent.expirationDate ? Date.parse(ent.expirationDate) : NaN;
                 const first = active && ent.originalPurchaseDate ? Date.parse(ent.originalPurchaseDate) : NaN;
                 const since = Number.isFinite(first) ? first : 0;
