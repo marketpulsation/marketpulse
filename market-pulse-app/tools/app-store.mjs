@@ -90,7 +90,7 @@ async function details(appId) {
                 try {
                     const prices = await look(`/v1/subscriptions/${s.id}/prices?filter[territory]=USA&include=subscriptionPricePoint&limit=50`);
                     const offers = (await look(`/v1/subscriptions/${s.id}/introductoryOffers?filter[territory]=USA&limit=50`)).data.map(o => o.attributes);
-                    console.log(`Details ${id} (group "${group.attributes.referenceName}"${products.includes(id) ? '' : ', NOT in release.json'}): price ${(prices.included || []).filter(x => x.type === 'subscriptionPricePoints').map(x => '$' + x.attributes.customerPrice).join(', ') || 'none'}; trial ${offers.map(o => `${o.offerMode} ${o.duration} x${o.numberOfPeriods}, from ${o.startDate || 'now'} to ${o.endDate || 'no end'}`).join(' | ') || 'none'}.`);
+                    console.log(`Details ${id} (${s.attributes.state}, ${s.attributes.subscriptionPeriod}, group "${group.attributes.referenceName}"${products.includes(id) ? '' : ', NOT in release.json'}): price ${(prices.included || []).filter(x => x.type === 'subscriptionPricePoints').map(x => '$' + x.attributes.customerPrice).join(', ') || 'none'}; trial ${offers.map(o => `${o.offerMode} ${o.duration} x${o.numberOfPeriods}, from ${o.startDate || 'now'} to ${o.endDate || 'no end'}`).join(' | ') || 'none'}.`);
                 } catch (e) { console.log(`Details ${id}: couldn't be read (${e.message}).`); }
             }
         }
