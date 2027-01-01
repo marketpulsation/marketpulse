@@ -1,4 +1,4 @@
-# Market Pulse: iOS app (Capacitor)
+# Market Pulse: iOS and Android app (Capacitor)
 
 The whole app is `www/index.html` plus the files next to it. Everything is bundled, so practice
 charts work offline. The internet is used for live crypto mode (Coinbase prices)
@@ -11,6 +11,7 @@ and, in the iPhone and iPad app, to ask Apple which version is the newest.
 | `www/legal/` | Terms of Use and Privacy Policy. Edit them only here, then run `npm run legal:publish` |
 | `legal-1.1/` | The Terms and Privacy Policy for Pro. Held back because Pro is switched off. Before the first build with Pro switched on, copy them into `www/legal/`, check the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish`. `release.json` already lists the subscriptions, so nothing can be submitted until the RevenueCat key is in |
 | `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
+| `android/` | The Android Studio project. Its copy of `www/` is made by `npm run sync:android` and is not in git |
 | `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
 
 ## Holding a feature back
@@ -33,6 +34,23 @@ npm run sync      # rebuilds the CSS and copies www/ into the iOS project
 npm run open      # opens Xcode
 ```
 Run `npm run sync` again after every change to `www/`.
+
+## Android
+```bash
+npm install
+npm run sync:android      # rebuilds the CSS and copies www/ into the Android project
+cd android
+./gradlew assembleDebug   # test app, in app/build/outputs/apk/debug/
+```
+On Codemagic, "Market Pulse Android (Google Play file)" builds the signed `.aab` and stops there. It needs
+the upload keystore saved in Codemagic as `MarketPulseUploadKey`. Never put a keystore in this repository.
+
+What is different on Android (`ON_ANDROID` in `www/index.html`):
+- Free with everything unlocked. Pro never turns on.
+- No App Store update check, leaderboard (Game Center) or rating request.
+- No live crypto for now, so no price targets either.
+- The back button closes the open window, or goes to the home screen if there is none: `window.mpBack`,
+  called from `MainActivity.java`. Saved progress is kept out of Android's backups.
 
 ## Before you push
 - New Tailwind classes: `npm run build:css`

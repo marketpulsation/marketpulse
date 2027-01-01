@@ -899,19 +899,21 @@
         // Live crypto is hidden until Coinbase allows it in writing. Set these to true to bring it back to
         // the iPhone and iPad app, and to the browser version. The Live leaderboard also has to go back into
         // app-store/leaderboards.json.
+        // Android leaves it out too: see liveCrypto below.
         const LIVE_CRYPTO_IN_APP = false;
         const LIVE_CRYPTO_ON_WEB = false;
         const IN_APP = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+        const ON_ANDROID = !!(window.Capacitor && typeof window.Capacitor.getPlatform === 'function' && window.Capacitor.getPlatform() === 'android');
 
         // Switches for finished features. Turn one off to hold it back for a later update: players then
         // have no way in to it, and anything already saved for it is kept.
         const FEATURES = {
-            liveCrypto: IN_APP ? LIVE_CRYPTO_IN_APP : LIVE_CRYPTO_ON_WEB, // off: no live markets, Target tool, Live leaderboard or live achievements
+            liveCrypto: IN_APP ? LIVE_CRYPTO_IN_APP && !ON_ANDROID : LIVE_CRYPTO_ON_WEB, // off: no live markets, Target tool, Live leaderboard or live achievements
             startFromZero: true,   // its own mode: a separate $100 account with a $20 daily salary
             dailyChallenge: true,
             priceTargets: true,    // Target tool on the live charts
             moreAchievements: true, // 100 achievements in 16 families. Off: the ten from 1.0
-            leaderboard: true,      // Game Center lists, iPhone and iPad app only
+            leaderboard: !ON_ANDROID, // Game Center lists, iPhone and iPad app only
             winRates: true,         // win rate on Easy, Medium, Hard and live charts, in the Trade Journal
             tradeReplays: true      // play any finished trade back, from the result card or the journal
         };
@@ -939,7 +941,8 @@
 
         const Pro = (() => {
             const KEY = 'marketPulsePro', DAY_KEY = 'marketPulseDaily', DAY_MS = 86400000;
-            const enabled = !!PRO_CONFIG.revenueCatAppleKey;
+            // Pro is sold on iPhone and iPad only. The Android app is free with everything unlocked.
+            const enabled = !!PRO_CONFIG.revenueCatAppleKey && !ON_ANDROID;
             const C = window.Capacitor;
             const native = !!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform());
             const plugin = () => (native && C.Plugins && C.Plugins.Purchases) || null;
@@ -1366,7 +1369,7 @@
         // question before it and nothing to gain from it.
         const Rating = (() => {
             const KEY = 'marketPulseRatingAsked', TRADES = 10, DAYS = 2, WAIT_MS = 2500;
-            const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Review) || null;
+            const plugin = () => (!ON_ANDROID && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Review) || null;
             const asked = () => { try { return localStorage.getItem(KEY) === APP_VERSION; } catch (e) { return true; } };
             // stats: the achievement counters. calm: true while the player still looks at that result and nothing is open
             const afterWin = (stats, calm) => {
@@ -5389,6 +5392,21 @@
             });
         })();
 
+        // Android's back button (MainActivity.java calls this). Closes the dialog on top and
+        // returns true, or returns false when there is nothing to close.
+        window.mpBack = () => {
+            const legal = document.getElementById('legalModal');
+            if (!legal.classList.contains('hidden')) {
+                legal.classList.add('hidden');
+                return true;
+            }
+            // The first-launch agreement has to be answered, so back leaves the app instead
+            if (!document.getElementById('mpDisclaimer').classList.contains('hidden')) return false;
+            const open = [...document.querySelectorAll('[role="dialog"], .fixed.inset-0')].some(d => d.getClientRects().length > 0);
+            if (open) document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+            return open;
+        };
+
         // ==========================================
         // BROWSER VERSION: share a result, and the way to the iPhone app
         // ==========================================
@@ -6003,8 +6021,7 @@
         // its release notes. Nothing about the player is sent. The web version is always current,
         // so this runs in the iPhone and iPad app only.
         (() => {
-            const C = window.Capacitor;
-            if (!(C && typeof C.isNativePlatform === 'function' && C.isNativePlatform())) return;
+            if (!IN_APP || ON_ANDROID) return;
             const LOOKUP = 'https://itunes.apple.com/lookup?id=6847442518&country=us';
             const CHECKED = 'marketPulseUpdateChecked', SEEN = 'marketPulseUpdateSeen';
             const newer = (a, b) => { // is version a newer than b?
