@@ -210,7 +210,20 @@ if (process.argv[2] === 'leaderboards') {
     process.exit(0);
 }
 
-const versions = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=50`);
+let versions = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=50`);
+// A version waiting in an unsent draft can't be changed, so it is taken out first. submit puts it back
+const waiting = process.argv[2] === 'prepare' && versions.find(v => v.attributes.versionString === release.version && v.attributes.appStoreState === 'READY_FOR_REVIEW');
+if (waiting) {
+    const [draft] = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`);
+    const item = draft && (await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion&limit=50`)).find(i => i.relationships?.appStoreVersion?.data?.id === waiting.id);
+    if (!item) fail(`version ${release.version} is READY_FOR_REVIEW, but not in an unsent draft.`);
+    await api('DELETE', `/v1/reviewSubmissionItems/${item.id}`);
+    console.log(`Took version ${release.version} out of the unsent draft to fill it in.`);
+    for (let i = 0; i < 10 && versions.find(v => v.id === waiting.id).attributes.appStoreState === 'READY_FOR_REVIEW'; i++) {
+        if (i) await new Promise(done => setTimeout(done, 3000));
+        versions = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=50`);
+    }
+}
 for (const v of versions) console.log(`Version ${v.attributes.versionString}: ${v.attributes.appStoreState}`);
 const state = (v) => v.attributes.appStoreState;
 let version = versions.find(v => EDITABLE.includes(state(v)));
