@@ -1,16 +1,19 @@
 {
   "name": "market-pulse-app",
   "version": "1.0.1",
-  "description": "Market Pulse: a trading practice simulator for iOS (Capacitor)",
+  "description": "Market Pulse: a trading practice simulator for iOS and Android (Capacitor)",
   "scripts": {
     "build:css": "tailwindcss -c tailwind.config.js -i tools/tailwind.css -o www/assets/tailwind.css --minify",
     "sync": "npm run build:css && cap sync ios",
+    "sync:android": "npm run build:css && cap sync android",
     "open": "cap open ios",
+    "open:android": "cap open android",
     "legal:publish": "node tools/legal.js",
     "legal:check": "node tools/legal.js --check"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@capacitor/android": "^8.7.2",
     "@capacitor/cli": "^8.7.1",
     "@capacitor/core": "^8.7.1",
     "@capacitor/haptics": "^8.0.2",
