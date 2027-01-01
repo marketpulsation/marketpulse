@@ -3184,7 +3184,7 @@
                 // 8. Price Axis Labels, except where a price tag would cover part of one
                 const longest = Math.max(...axisLabels.map(([text]) => text.length));
                 ctx.font = (longest > 9 ? 10 : 11) + 'px "JetBrains Mono", monospace'; // 100,000.00 and up needs the smaller size to fit
-                ctx.fillStyle = '#64748b';
+                ctx.fillStyle = '#76869d';
                 ctx.textAlign = 'left';
                 axisLabels.forEach(([text, y]) => {
                     if (!axisTags.some(t => Math.abs(t - y) < 16)) ctx.fillText(text, w - padRight + 6, y + 4);
