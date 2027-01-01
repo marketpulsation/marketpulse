@@ -300,24 +300,27 @@ if (process.argv[2] === 'prepare') {
 
     // Apple's own list says which place on the page takes which size
     const [{ attributes: { placementTypes } }] = await api('GET', '/v1/appAssetLibraryRefData?fields[appAssetLibraryRefData]=placementTypes');
-    for (const p of pictures) {
+    // The iMessage part of the page, when it has pictures, gets the same screenshots
+    const messages = old.some(o => o.attributes.placementType === 'IMESSAGE_APP_SCREENSHOT');
+    const places = pictures.flatMap(p => messages && p.type === 'APP_SCREENSHOT' ? [{ ...p }, { ...p, type: 'IMESSAGE_APP_SCREENSHOT' }] : [{ ...p }]);
+    for (const p of places) {
         const rule = placementTypes.find(t => Object.values(t).includes(p.type));
         const groups = (rule?.specMappings || []).filter(m => m.specs.includes(p.spec)).map(m => Object.values(m).find(v => typeof v === 'string'));
         const before = old.find(o => o.attributes.placementType === p.type)?.attributes.placementGroup;
         p.group = groups.includes(before) ? before : groups[0];
         if (!p.group) fail(`no place on the page takes ${p.file}. Apple's rule: ${JSON.stringify(rule)}`);
     }
-    console.log('Places:\n  ' + pictures.map(p => `${p.file}: ${p.type} ${p.group}`).join('\n  '));
+    console.log('Places:\n  ' + places.map(p => `${p.file}: ${p.type} ${p.group}`).join('\n  '));
 
-    for (const o of old) if (pictures.some(p => p.type === o.attributes.placementType)) await api('DELETE', `/v1/appAssetLibraryPlacements/${o.id}`);
-    for (const p of pictures) {
+    for (const o of old) if (places.some(p => p.type === o.attributes.placementType)) await api('DELETE', `/v1/appAssetLibraryPlacements/${o.id}`);
+    for (const p of places) {
         p.placement = (await api('POST', '/v1/appAssetLibraryPlacements', {
             type: 'appAssetLibraryPlacements', attributes: { placementType: p.type, placementGroup: p.group },
             relationships: { image: { data: { type: 'appAssetLibraryImages', id: p.id } }, appStoreVersionLocalization: { data: page } }
         })).id;
     }
-    for (const group of new Set(pictures.filter(p => p.type === 'APP_SCREENSHOT').map(p => p.group))) {
-        const order = pictures.filter(p => p.type === 'APP_SCREENSHOT' && p.group === group).map(p => ({ type: 'appAssetLibraryPlacements', id: p.placement }));
+    for (const group of new Set(places.filter(p => p.type.endsWith('APP_SCREENSHOT')).map(p => p.group))) {
+        const order = places.filter(p => p.group === group).map(p => ({ type: 'appAssetLibraryPlacements', id: p.placement }));
         await api('POST', '/v1/appAssetLibraryPlacementOrderingRequests', {
             type: 'appAssetLibraryPlacementOrderingRequests', attributes: { placementGroup: group },
             relationships: { orderedPlacements: { data: order }, appStoreVersionLocalization: { data: page } }
@@ -325,8 +328,8 @@ if (process.argv[2] === 'prepare') {
     }
     const now = await placed();
     console.log('On the page now:\n  ' + show(now));
-    if (pictures.some(p => !now.some(n => n.id === p.placement))) fail('not every picture is on the page.');
-    console.log(`${pictures.length} pictures are on the ${release.version} page.`);
+    if (places.some(p => !now.some(n => n.id === p.placement))) fail('not every picture is on the page.');
+    console.log(`${pictures.length} pictures are in ${places.length} places on the ${release.version} page.`);
 } else if (process.argv[2] === 'submit') {
     if (!proReady) fail(proProblem);
     if (!version || version.attributes.versionString !== release.version) fail(`version ${release.version} isn't open. Run prepare first.`);
