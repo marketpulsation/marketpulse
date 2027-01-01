@@ -115,6 +115,8 @@ public class VoicePlugin: CAPPlugin, CAPBridgedPlugin {
         let session = AVAudioSession.sharedInstance()
         // The game's own sounds and music from other apps keep playing, through the speaker
         try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .mixWithOthers, .allowBluetoothA2DP])
+        // An iPhone mutes vibration while the microphone is on, unless the app asks for both
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
         let engine = AVAudioEngine()
         let input = engine.inputNode
