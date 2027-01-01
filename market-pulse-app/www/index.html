@@ -920,8 +920,9 @@
 
         const PRO_CONFIG = {
             // RevenueCat > Project settings > API keys > App Store public key (starts with appl_).
-            // While this is empty there is no paywall and every feature stays unlocked.
-            revenueCatAppleKey: '',
+            // It is public by design: it ships inside every copy of the app. Without it there is no paywall
+            // and every feature is unlocked.
+            revenueCatAppleKey: 'appl_LtESgspQIVUTjGlSoGqHJeEIXbg',
             // The entitlement's identifier in RevenueCat. Either name turns Pro on: the first is the one
             // RevenueCat made for the project, the second is the one in our setup guide.
             entitlements: ['market_pulse_trading_practice_pro', 'pro'],

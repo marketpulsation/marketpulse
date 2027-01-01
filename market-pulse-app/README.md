@@ -9,7 +9,7 @@ and, in the iPhone and iPad app, to ask Apple which version is the newest.
 |---|---|
 | `www/index.html` | The app: page, styles and code |
 | `www/legal/` | Terms of Use and Privacy Policy. Edit them only here, then run `npm run legal:publish` |
-| `legal-1.1/` | The Terms and Privacy Policy for Pro. Held back because Pro is switched off. Before the first build with Pro switched on, copy them into `www/legal/`, check the Effective date, bump `TERMS_VERSION` and run `npm run legal:publish`. `release.json` already lists the subscriptions, so nothing can be submitted until the RevenueCat key is in |
+| `legal-1.1/` | Where the Terms and Privacy Policy for Pro were prepared. They are in `www/legal/` now, so edit them there |
 | `www/assets/tailwind.css` | Built by `npm run build:css`. Don't edit by hand |
 | `android/` | The Android Studio project. Its copy of `www/` is made by `npm run sync:android` and is not in git |
 | `ios/` | The Xcode project. `ios/App/App/public/` is copied from `www/` by `npm run sync` and is not in git |
@@ -65,8 +65,8 @@ purchases on its servers (`@revenuecat/purchases-capacitor`). Everything lives i
 
 - `PRO_CONFIG` sets the RevenueCat key, the entitlement ids and the free limits
   (35 charts a day, the latest 10 journal entries, the first 3 lessons).
-- While `revenueCatAppleKey` is empty there is no paywall and every feature stays
-  unlocked, so the app can ship before the store side is set up.
+- The RevenueCat key in `PRO_CONFIG` is a public one: it ships inside the app. Without it there is no
+  paywall and every feature is unlocked.
 - The key must be RevenueCat's App Store public key (`appl_`). Their test store key (`test_`) never
   turns Pro on, and the submit tool refuses it.
 - RevenueCat needs an entitlement called `market_pulse_trading_practice_pro` (or `pro`) and a current offering with an Annual and
