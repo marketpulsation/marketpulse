@@ -3,6 +3,8 @@
 //   node tools/app-store.mjs check          reads only: is the key fine, and can this version be released?
 //   node tools/app-store.mjs rehearse       the same as check, but another version may still be in review
 //   node tools/app-store.mjs prepare        creates or updates the version and its texts
+//   node tools/app-store.mjs pictures       puts app-store/pictures on the open version: screenshots, header and search results.
+//                                           The old ones leave the page, but stay in Apple's asset library
 //   node tools/app-store.mjs leaderboards   creates the leaderboards from app-store/leaderboards.json that are missing
 //   node tools/app-store.mjs signing        turns Game Center on for the app ID and makes an App Store profile that allows it
 //   node tools/app-store.mjs submit         sends the uploaded build and any new leaderboards to App Review together
@@ -11,7 +13,7 @@
 //                                           subscriptions are added on its website: if it refuses them here, the draft stays
 //                                           unsent, and is finished by hand in App Store Connect
 import { createPrivateKey, sign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const BUNDLE_ID = 'com.marketpulsation.app';
 const API = process.env.ASC_API || 'https://api.appstoreconnect.apple.com';
@@ -250,6 +252,81 @@ if (process.argv[2] === 'prepare') {
     if (!review) fail('the App Review contact details are missing. Fill them in once in App Store Connect.');
     await api('PATCH', `/v1/appStoreReviewDetails/${review.id}`, { type: 'appStoreReviewDetails', id: review.id, attributes: { notes: release.reviewNotes, demoAccountRequired: false } });
     console.log(`App Review notes saved. Version ${release.version} is ready for Codemagic to submit.`);
+} else if (process.argv[2] === 'pictures') {
+    if (!version || version.attributes.versionString !== release.version) fail(`version ${release.version} isn't open. Run prepare first.`);
+    const locales = await api('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`);
+    if (locales.length !== 1) fail(`the pictures are for one language, but the version has ${locales.length}.`);
+    const page = { type: 'appStoreVersionLocalizations', id: locales[0].id };
+    const placed = () => api('GET', `/v1/appStoreVersionLocalizations/${page.id}/placements?limit=50&sort=placementGroupPosition`);
+    const show = (list) => list.map(p => `${p.attributes.placementType} ${p.attributes.placementGroup || ''} ${p.attributes.state}`).join('\n  ') || 'nothing';
+    const old = await placed();
+    console.log('On the page now:\n  ' + show(old));
+
+    const folder = new URL('../app-store/pictures/', import.meta.url);
+    const pictures = readdirSync(folder).filter(f => /\.(png|jpg)$/.test(f)).sort().map(file => ({
+        file, name: `${release.version} ${file}`, bytes: readFileSync(new URL(file, folder)),
+        type: file.startsWith('header.') ? 'PRODUCT_PAGE_HEADER_ASSET' : file.startsWith('search.') ? 'APP_STORE_SEARCH_RESULTS_ASSET' : 'APP_SCREENSHOT'
+    }));
+    if (!pictures.length) fail('app-store/pictures is empty.');
+
+    // First everything goes to the asset library, which changes nothing on the page. A second run uses what is already there
+    const library = await api('GET', `/v1/apps/${app.id}/assetLibrary`);
+    const there = await api('GET', `/v1/appAssetLibraries/${library.id}/images?limit=200`);
+    for (const p of pictures) {
+        const mine = there.find(i => i.attributes.referenceName === p.name && i.attributes.fileSize === p.bytes.length && !['AWAITING_UPLOAD', 'FAILED', 'ARCHIVED'].includes(i.attributes.state));
+        if (mine) { p.id = mine.id; continue; }
+        const image = await api('POST', '/v1/appAssetLibraryImages', {
+            type: 'appAssetLibraryImages',
+            attributes: { fileName: p.file, fileSize: p.bytes.length, category: p.type === 'APP_SCREENSHOT' ? 'APP_SCREENSHOTS_AND_PREVIEWS' : 'CREATIVE_ASSETS', referenceName: p.name },
+            relationships: { assetLibrary: { data: { type: 'appAssetLibraries', id: library.id } } }
+        });
+        for (const o of image.attributes.uploadOperations) {
+            const res = await fetch(o.url, { method: o.method, headers: Object.fromEntries(o.requestHeaders.map(h => [h.name, h.value])), body: p.bytes.subarray(o.offset, o.offset + o.length) });
+            if (!res.ok) fail(`${p.file} couldn't be uploaded (${res.status}).`);
+        }
+        await api('PATCH', `/v1/appAssetLibraryImages/${image.id}`, { type: 'appAssetLibraryImages', id: image.id, attributes: { uploaded: true } });
+        p.id = image.id;
+        console.log(`Uploaded ${p.file}.`);
+    }
+    for (const p of pictures) {
+        for (let i = 0; ; i++) {
+            const { state, specId, stateDetails } = (await api('GET', `/v1/appAssetLibraryImages/${p.id}`)).attributes;
+            if (state === 'FAILED') fail(`Apple couldn't use ${p.file}: ${JSON.stringify(stateDetails)}`);
+            if (specId && state !== 'UPLOAD_COMPLETE') { p.spec = specId; break; }
+            if (i > 60) fail(`Apple is still working on ${p.file}. Run this again later.`);
+            await new Promise(ok => setTimeout(ok, process.env.ASC_API ? 5 : 5000));
+        }
+    }
+
+    // Apple's own list says which place on the page takes which size
+    const [{ attributes: { placementTypes } }] = await api('GET', '/v1/appAssetLibraryRefData?fields[appAssetLibraryRefData]=placementTypes');
+    for (const p of pictures) {
+        const rule = placementTypes.find(t => Object.values(t).includes(p.type));
+        const groups = (rule?.specMappings || []).filter(m => m.specs.includes(p.spec)).map(m => Object.values(m).find(v => typeof v === 'string'));
+        const before = old.find(o => o.attributes.placementType === p.type)?.attributes.placementGroup;
+        p.group = groups.includes(before) ? before : groups[0];
+        if (!p.group) fail(`no place on the page takes ${p.file}. Apple's rule: ${JSON.stringify(rule)}`);
+    }
+    console.log('Places:\n  ' + pictures.map(p => `${p.file}: ${p.type} ${p.group}`).join('\n  '));
+
+    for (const o of old) if (pictures.some(p => p.type === o.attributes.placementType)) await api('DELETE', `/v1/appAssetLibraryPlacements/${o.id}`);
+    for (const p of pictures) {
+        p.placement = (await api('POST', '/v1/appAssetLibraryPlacements', {
+            type: 'appAssetLibraryPlacements', attributes: { placementType: p.type, placementGroup: p.group },
+            relationships: { image: { data: { type: 'appAssetLibraryImages', id: p.id } }, appStoreVersionLocalization: { data: page } }
+        })).id;
+    }
+    for (const group of new Set(pictures.filter(p => p.type === 'APP_SCREENSHOT').map(p => p.group))) {
+        const order = pictures.filter(p => p.type === 'APP_SCREENSHOT' && p.group === group).map(p => ({ type: 'appAssetLibraryPlacements', id: p.placement }));
+        await api('POST', '/v1/appAssetLibraryPlacementOrderingRequests', {
+            type: 'appAssetLibraryPlacementOrderingRequests', attributes: { placementGroup: group },
+            relationships: { orderedPlacements: { data: order }, appStoreVersionLocalization: { data: page } }
+        });
+    }
+    const now = await placed();
+    console.log('On the page now:\n  ' + show(now));
+    if (pictures.some(p => !now.some(n => n.id === p.placement))) fail('not every picture is on the page.');
+    console.log(`${pictures.length} pictures are on the ${release.version} page.`);
 } else if (process.argv[2] === 'submit') {
     if (!proReady) fail(proProblem);
     if (!version || version.attributes.versionString !== release.version) fail(`version ${release.version} isn't open. Run prepare first.`);
@@ -281,8 +358,14 @@ if (process.argv[2] === 'prepare') {
     // A draft left by a run that stopped halfway is picked up again
     const [draft] = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW`);
     const submission = draft || await api('POST', '/v1/reviewSubmissions', { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } });
-    const added = draft ? await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion,gameCenterLeaderboardVersion,subscriptionVersion,subscriptionGroupVersion&limit=50`) : [];
+    let added = draft ? await api('GET', `/v1/reviewSubmissions/${draft.id}/items?include=appStoreVersion,gameCenterLeaderboardVersion,subscriptionVersion,subscriptionGroupVersion&limit=50`) : [];
     const has = (item, [name, , id]) => item.relationships?.[name]?.data?.id === id;
+    // A leaderboard that isn't in leaderboards.json (live trades, while they are off) is taken out of the draft. It stays at Apple
+    for (const a of added.filter(a => a.relationships?.gameCenterLeaderboardVersion?.data && !items.some(i => has(a, i)))) {
+        await api('DELETE', `/v1/reviewSubmissionItems/${a.id}`);
+        added = added.filter(x => x !== a);
+        console.log('Took a leaderboard that is not in this version out of the draft.');
+    }
     if (added.some(a => !items.some(i => has(a, i)))) fail('a draft submission at Apple holds something else. Look at it in App Store Connect first.');
     for (const item of items) {
         if (added.some(a => has(a, item))) continue;
@@ -295,5 +378,5 @@ if (process.argv[2] === 'prepare') {
     await api('PATCH', `/v1/reviewSubmissions/${submission.id}`, { type: 'reviewSubmissions', id: submission.id, attributes: { submitted: true } });
     console.log(`Submitted ${release.version} (build ${build.attributes.version}) with ${items.filter(i => i[0] === 'gameCenterLeaderboardVersion').length} new leaderboards and ${items.filter(i => i[0] === 'subscriptionVersion').length} new subscriptions.`);
 } else if (!['check', 'rehearse'].includes(process.argv[2])) {
-    fail('say check, rehearse, prepare, leaderboards, signing or submit.');
+    fail('say check, rehearse, prepare, pictures, leaderboards, signing or submit.');
 }

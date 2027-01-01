@@ -1,6 +1,6 @@
 {
   "version": "1.1",
-  "testedBuild": "25",
+  "testedBuild": "28",
   "releaseType": "AFTER_APPROVAL",
   "subscriptions": [
     "pro",
