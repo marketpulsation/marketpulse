@@ -76,6 +76,27 @@ async function api(method, path, data, included) {
     return text ? JSON.parse(text).data : null;
 }
 
+// For the checks only: the price and free trial of every plan in the United States. Never stops a run
+async function details(appId) {
+    const look = async (path) => {
+        const res = await fetch(API + path, { headers: { Authorization: 'Bearer ' + token() } });
+        if (!res.ok) throw new Error(`answered ${res.status}`);
+        return res.json();
+    };
+    try {
+        for (const group of (await look(`/v1/apps/${appId}/subscriptionGroups?limit=50`)).data) {
+            for (const s of (await look(`/v1/subscriptionGroups/${group.id}/subscriptions?limit=50`)).data) {
+                const id = s.attributes.productId;
+                try {
+                    const prices = await look(`/v1/subscriptions/${s.id}/prices?filter[territory]=USA&include=subscriptionPricePoint&limit=50`);
+                    const offers = (await look(`/v1/subscriptions/${s.id}/introductoryOffers?filter[territory]=USA&limit=50`)).data.map(o => o.attributes);
+                    console.log(`Details ${id} (group "${group.attributes.referenceName}"${products.includes(id) ? '' : ', NOT in release.json'}): price ${(prices.included || []).filter(x => x.type === 'subscriptionPricePoints').map(x => '$' + x.attributes.customerPrice).join(', ') || 'none'}; trial ${offers.map(o => `${o.offerMode} ${o.duration} x${o.numberOfPeriods}, from ${o.startDate || 'now'} to ${o.endDate || 'no end'}`).join(' | ') || 'none'}.`);
+                } catch (e) { console.log(`Details ${id}: couldn't be read (${e.message}).`); }
+            }
+        }
+    } catch (e) { console.log(`Plan details couldn't be read (${e.message}).`); }
+}
+
 // Where each subscription in release.json stands at Apple: the draft versions that can go to App Review, and what is missing
 const OPEN = ['PREPARE_FOR_SUBMISSION', 'READY_FOR_REVIEW', 'REJECTED', 'DEVELOPER_REJECTED'];
 async function subscriptions(appId) {
@@ -197,6 +218,7 @@ if (!busy) console.log(version ? `The open version ${version.attributes.versionS
 if (['check', 'rehearse'].includes(process.argv[2])) {
     if (!proReady) console.log('Not ready to submit: ' + proProblem);
     for (const problem of (await subscriptions(app.id)).problems) console.log('Not ready to submit: ' + problem);
+    await details(app.id);
 }
 
 if (process.argv[2] === 'prepare') {
